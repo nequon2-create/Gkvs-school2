@@ -115,7 +115,7 @@ export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
 
     return (
         <LinearGradient colors={['#090514', '#150E28', '#07040E']} style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor="#090514" />
+            <StatusBar barStyle="light-content" />
             
             {/* Header */}
             <View style={styles.header}>

@@ -110,7 +110,7 @@ function playWebLevelUpSound() {
 }
 
 export const SoundEffects = forwardRef<SoundRef>((_, ref) => {
-    const webViewRef = useRef<WebView>(null);
+    const webViewRef = useRef<WebView<object>>(null);
 
     useImperativeHandle(ref, () => ({
         playFlip: () => {
@@ -242,7 +242,7 @@ export const SoundEffects = forwardRef<SoundRef>((_, ref) => {
     `;
 
     return (
-        <WebView
+        <WebView<object>
             ref={webViewRef}
             style={{ width: 0, height: 0, opacity: 0, position: 'absolute' }}
             originWhitelist={['*']}

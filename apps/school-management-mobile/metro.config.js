@@ -19,7 +19,4 @@ config.resolver.nodeModulesPaths = [
     path.resolve(monorepoRoot, 'node_modules'),
 ];
 
-// Ensure the main App is resolved correctly
-config.resolver.disableHierarchicalLookup = true;
-
 module.exports = config;

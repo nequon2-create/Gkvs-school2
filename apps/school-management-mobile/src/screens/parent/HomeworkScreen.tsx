@@ -9,7 +9,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
-import * as FileSystem from 'expo-file-system/src/legacy';
+import * as FileSystem from 'expo-file-system/legacy';
 
 const { width } = Dimensions.get('window');
 
@@ -198,7 +198,7 @@ export default function ParentHomeworkScreen({ navigation }: any) {
 
     return (
         <LinearGradient colors={['#090514', '#150E28', '#07040E']} style={{ flex: 1 }}>
-            <StatusBar barStyle="light-content" backgroundColor="#090514" />
+            <StatusBar barStyle="light-content" />
             
             {/* Header */}
             <View style={styles.header}>

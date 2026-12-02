@@ -33,7 +33,7 @@ type MarksHistoryCard = {
 export default function ParentHomeScreen() {
     const navigation = useNavigation<any>();
     const { user } = useAuthStore();
-    const scrollViewRef = useRef<ScrollView>(null);
+    const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [feeInfo, setFeeInfo] = useState<StudentFee | null>(null);
@@ -573,7 +573,7 @@ export default function ParentHomeScreen() {
 
     return (
         <LinearGradient colors={['#090514', '#150E28', '#07040E']} style={{ flex: 1 }}>
-            <StatusBar barStyle="light-content" backgroundColor="#090514" />
+            <StatusBar barStyle="light-content" />
             <ScrollView
                 ref={scrollViewRef}
                 style={styles.container}

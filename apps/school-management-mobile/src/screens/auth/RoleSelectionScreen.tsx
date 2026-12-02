@@ -23,7 +23,7 @@ export default function RoleSelectionScreen({ navigation }: Props) {
 
     return (
         <SafeAreaView style={styles.safeArea}>
-            <StatusBar barStyle="dark-content" backgroundColor={AppleColors.background} />
+            <StatusBar barStyle="dark-content" />
             <View style={styles.container}>
                 {/* Header Branding */}
                 <View style={styles.header}>

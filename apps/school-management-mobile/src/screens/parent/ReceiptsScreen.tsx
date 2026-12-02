@@ -104,7 +104,7 @@ export default function ReceiptsScreen() {
 
     return (
         <LinearGradient colors={['#090514', '#150E28', '#07040E']} style={{ flex: 1 }}>
-            <StatusBar barStyle="light-content" backgroundColor="#090514" />
+            <StatusBar barStyle="light-content" />
             <SafeAreaView style={styles.safeArea}>
                 <View style={styles.header}>
                     <TouchableOpacity

@@ -259,7 +259,7 @@ export default function ParentProfileScreen() {
 
     return (
         <LinearGradient colors={['#090514', '#150E28', '#07040E']} style={{ flex: 1 }}>
-            <StatusBar barStyle="light-content" backgroundColor="#090514" />
+            <StatusBar barStyle="light-content" />
             
             <View style={styles.navHeader}>
                 <TouchableOpacity style={styles.navCircleBtn} onPress={() => setShowAccountSwitcher(true)}>

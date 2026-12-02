@@ -74,7 +74,7 @@ export default function LoginScreen({ route, navigation }: Props) {
 
     return (
         <SafeAreaView style={styles.safeArea}>
-            <StatusBar barStyle="dark-content" backgroundColor={AppleColors.background} />
+            <StatusBar barStyle="dark-content" />
             <ScrollView
                 style={styles.container}
                 contentContainerStyle={styles.scrollContent}

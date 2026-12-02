@@ -613,7 +613,7 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                                             }
                                         ]}>
                                             <View style={[styles.cardExoskeleton, { borderColor: rankStyles.borderColor, shadowColor: rankStyles.borderColor, backgroundColor: rankStyles.panelBg }]}>
-                                                <Image source={require('../../../assets/images/hacker_card.png')} style={[StyleSheet.absoluteFillObject, { tintColor: rankStyles.tintColor }]} resizeMode="stretch" />
+                                                <Image source={require('../../../assets/images/hacker_card.png')} style={[StyleSheet.absoluteFill, { tintColor: rankStyles.tintColor }]} resizeMode="stretch" />
                                                 
                                                 {/* Portrait frame */}
                                                 <View style={[styles.hackerPortraitContainer, { borderColor: rankStyles.borderColor }]}>
@@ -673,7 +673,7 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                                             }
                                         ]}>
                                             <View style={[styles.cardExoskeleton, { borderColor: rankStyles.borderColor, shadowColor: rankStyles.borderColor, backgroundColor: rankStyles.panelBg }]}>
-                                                <Image source={require('../../../assets/images/hacker_card.png')} style={[StyleSheet.absoluteFillObject, { tintColor: rankStyles.tintColor }]} resizeMode="stretch" />
+                                                <Image source={require('../../../assets/images/hacker_card.png')} style={[StyleSheet.absoluteFill, { tintColor: rankStyles.tintColor }]} resizeMode="stretch" />
 
                                                 {/* Decrypted terminal cover overlay */}
                                                 <View style={[styles.cardBackTerminal, { backgroundColor: rankStyles.panelBg, borderColor: rankStyles.statBoxBorder }]}>

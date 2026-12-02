@@ -132,7 +132,7 @@ export default function ParentEventsScreen() {
 
     return (
         <LinearGradient colors={['#090514', '#150E28', '#07040E']} style={{ flex: 1 }}>
-            <StatusBar barStyle="light-content" backgroundColor="#090514" />
+            <StatusBar barStyle="light-content" />
             
             {/* Header */}
             <View style={styles.header}>
