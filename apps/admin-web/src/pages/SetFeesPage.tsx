@@ -1,16 +1,26 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import {
     ChevronLeft,
+    ChevronRight,
     Save,
     RotateCcw,
     Layers,
-    Package
+    Package,
+    Pencil,
+    Trash2,
+    Search,
+    Users,
+    SlidersHorizontal,
+    CheckCircle2,
+    AlertCircle,
+    X,
+    IndianRupee
 } from 'lucide-react';
 import './SetFeesPage.css';
 
-interface Class {
+interface ClassItem {
     id: string;
     class_name: string;
     section: string | null;
@@ -54,6 +64,28 @@ const initialFeeState: FeeBreakdown = {
     others: 0
 };
 
+export const ACADEMIC_FEE_HEADS: ReadonlyArray<{
+    key: keyof FeeBreakdown;
+    number: number;
+    labelEn: string;
+    labelKn: string;
+    highlight?: boolean;
+}> = [
+    { key: 'admission_fee', number: 1, labelEn: 'Admission / Re-Admission Fee', labelKn: 'ಪ್ರವೇಶ / ಪುನಃ ಪ್ರವೇಶ ಶುಲ್ಕ' },
+    { key: 'tuition_fee', number: 2, labelEn: 'Tuition Fee', labelKn: 'ಬೋಧನಾ ಶುಲ್ಕ', highlight: true },
+    { key: 'betterment_fee', number: 3, labelEn: 'Betterment Fee', labelKn: 'ಅಭಿವೃದ್ಧಿ ಶುಲ್ಕ' },
+    { key: 'sports_fee', number: 4, labelEn: 'Sports Fee', labelKn: 'ಕ್ರೀಡಾ ಶುಲ್ಕ' },
+    { key: 'reading_room_fee', number: 5, labelEn: 'Reading Room Fee', labelKn: 'ವಾಚನಾಲಯ ಶುಲ್ಕ' },
+    { key: 'medical_fee', number: 6, labelEn: 'Medical Fee', labelKn: 'ವೈದ್ಯಕೀಯ ಶುಲ್ಕ' },
+    { key: 'laboratory_fee', number: 7, labelEn: 'Laboratory Fee', labelKn: 'ಪ್ರಯೋಗಶಾಲಾ ಶುಲ್ಕ' },
+    { key: 'ave_fee', number: 8, labelEn: 'AVE Fee', labelKn: 'ಶ್ರವಣ-ದೃಶ್ಯ ಶಿಕ್ಷಣ ಶುಲ್ಕ' },
+    { key: 'swf', number: 9, labelEn: 'SWF', labelKn: 'ವಿದ್ಯಾರ್ಥಿ ಕ್ಷೇಮಾಭಿವೃದ್ಧಿ ನಿಧಿ' },
+    { key: 'tbf', number: 10, labelEn: 'TBF', labelKn: 'ಉಪಾಧ್ಯಾಯರ ಕಲ್ಯಾಣ ನಿಧಿ' },
+    { key: 'examination_fee', number: 11, labelEn: 'Examination Fee', labelKn: 'ಪರೀಕ್ಷಾ ಶುಲ್ಕ' },
+    { key: 'fines', number: 12, labelEn: 'Fines', labelKn: 'ದಂಡ' },
+    { key: 'others', number: 13, labelEn: 'Others', labelKn: 'ಇತರೆ ಶುಲ್ಕಗಳು' }
+];
+
 export interface ItemFeeBreakdown {
     uniform: number;
     books: number;
@@ -71,18 +103,117 @@ const initialItemFeeState: ItemFeeBreakdown = {
 };
 
 export const ANCILLARY_ITEMS = [
-    { key: 'uniform', label_en: 'School Dress / Uniform', label_kn: 'ಶಾಲಾ ಸಮವಸ್ತ್ರ ಶುಲ್ಕ', icon: '👔' },
-    { key: 'books', label_en: 'Books Fee', label_kn: 'ಪುಸ್ತಕಗಳ ಶುಲ್ಕ', icon: '📚' },
-    { key: 'van', label_en: 'Van / Transport Fee', label_kn: 'ವಾಹನ / ಸಾರಿಗೆ ಶುಲ್ಕ', icon: '🚌' },
-    { key: 'tie_belt', label_en: 'Tie & Belt Fee', label_kn: 'ಟೈ ಮತ್ತು ಬೆಲ್ಟ್ ಶುಲ್ಕ', icon: '🎗️' },
-    { key: 'shoes', label_en: 'Shoes Fee', label_kn: 'ಶೂಸ್ / ಪಾದರಕ್ಷೆ ಶುಲ್ಕ', icon: '👟' },
+    { key: 'uniform', shortLabel: 'Uniform', label_en: 'School Dress / Uniform', label_kn: 'ಶಾಲಾ ಸಮವಸ್ತ್ರ ಶುಲ್ಕ', icon: '👔' },
+    { key: 'books', shortLabel: 'Books', label_en: 'Books Fee', label_kn: 'ಪುಸ್ತಕಗಳ ಶುಲ್ಕ', icon: '📚' },
+    { key: 'van', shortLabel: 'Van', label_en: 'Van / Transport Fee', label_kn: 'ವಾಹನ / ಸಾರಿಗೆ ಶುಲ್ಕ', icon: '🚌' },
+    { key: 'tie_belt', shortLabel: 'Tie & Belt', label_en: 'Tie & Belt Fee', label_kn: 'ಟೈ ಮತ್ತು ಬೆಲ್ಟ್ ಶುಲ್ಕ', icon: '🎗️' },
+    { key: 'shoes', shortLabel: 'Shoes', label_en: 'Shoes Fee', label_kn: 'ಶೂಸ್ / ಪಾದರಕ್ಷೆ ಶುಲ್ಕ', icon: '👟' }
 ] as const;
+
+interface AcademicCustomStudent {
+    studentId: string;
+    studentFeeId: string;
+    fullName: string;
+    rollNumber: string | number | null;
+    totalAmount: number;
+    amountPaid: number;
+    feeRow: any;
+}
+
+interface AcademicOverviewRow {
+    classId: string;
+    className: string;
+    classFee: any | null;
+    classFeeTotal: number;
+    customStudents: AcademicCustomStudent[];
+}
+
+interface ItemCustomStudent {
+    studentId: string;
+    fullName: string;
+    rollNumber: string | number | null;
+    totalAmount: number;
+    amountPaid: number;
+    breakdown: ItemFeeBreakdown;
+}
+
+interface ItemOverviewRow {
+    classId: string;
+    className: string;
+    classItems: any[];
+    classItemTotal: number;
+    classBreakdown: ItemFeeBreakdown;
+    hasClassDefault: boolean;
+    customStudents: ItemCustomStudent[];
+}
+
+type ToastState = {
+    type: 'success' | 'error';
+    message: string;
+} | null;
+
+type ConfirmAction =
+    | { kind: 'reset' }
+    | { kind: 'delete_academic_class'; classId: string; className: string; totalAmount: number }
+    | {
+          kind: 'delete_academic_student';
+          classId: string;
+          className: string;
+          student: AcademicCustomStudent;
+          classFee: any | null;
+          classFeeTotal: number;
+      }
+    | { kind: 'delete_items_class'; classId: string; className: string; totalAmount: number }
+    | {
+          kind: 'delete_items_student';
+          classId: string;
+          className: string;
+          student: ItemCustomStudent;
+          hasClassDefault: boolean;
+          classBreakdown: ItemFeeBreakdown;
+          classItemTotal: number;
+      }
+    | null;
+
+const sumAcademicRow = (row: any): number => {
+    if (!row) return 0;
+    return ACADEMIC_FEE_HEADS.reduce((sum, head) => sum + (Number(row[head.key]) || 0), 0);
+};
+
+const extractAcademicFees = (row: any): FeeBreakdown => ({
+    admission_fee: Number(row?.admission_fee) || 0,
+    tuition_fee: Number(row?.tuition_fee) || 0,
+    betterment_fee: Number(row?.betterment_fee) || 0,
+    sports_fee: Number(row?.sports_fee) || 0,
+    reading_room_fee: Number(row?.reading_room_fee) || 0,
+    medical_fee: Number(row?.medical_fee) || 0,
+    laboratory_fee: Number(row?.laboratory_fee) || 0,
+    ave_fee: Number(row?.ave_fee) || 0,
+    swf: Number(row?.swf) || 0,
+    tbf: Number(row?.tbf) || 0,
+    examination_fee: Number(row?.examination_fee) || 0,
+    fines: Number(row?.fines) || 0,
+    others: Number(row?.others) || 0
+});
+
+const areAcademicFeesEqual = (a: FeeBreakdown, b: FeeBreakdown): boolean =>
+    ACADEMIC_FEE_HEADS.every((head) => a[head.key] === b[head.key]);
+
+const areItemBreakdownsEqual = (a: ItemFeeBreakdown, b: ItemFeeBreakdown): boolean =>
+    ANCILLARY_ITEMS.every((item) => a[item.key] === b[item.key]);
+
+const sumItemBreakdown = (b: ItemFeeBreakdown): number =>
+    ANCILLARY_ITEMS.reduce((sum, item) => sum + (Number(b[item.key]) || 0), 0);
 
 export function SetFeesPage() {
     const navigate = useNavigate();
+    const editorTopRef = useRef<HTMLDivElement | null>(null);
+    const pendingStudentSelectionRef = useRef<string | null>(null);
+
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [classes, setClasses] = useState<Class[]>([]);
+    const [deleting, setDeleting] = useState(false);
+    const [classes, setClasses] = useState<ClassItem[]>([]);
     const [currentYear, setCurrentYear] = useState<AcademicYear | null>(null);
 
     // Category: Academic Year Fee vs 5 Ancillary Items Fee
@@ -100,8 +231,24 @@ export function SetFeesPage() {
     const [fetchingStudents, setFetchingStudents] = useState(false);
 
     // Accordion / Overview states
-    const [publishedOverview, setPublishedOverview] = useState<any[]>([]);
-    const [itemPublishedOverview, setItemPublishedOverview] = useState<any[]>([]);
+    const [publishedOverview, setPublishedOverview] = useState<AcademicOverviewRow[]>([]);
+    const [itemPublishedOverview, setItemPublishedOverview] = useState<ItemOverviewRow[]>([]);
+    const [expandedAcademicClasses, setExpandedAcademicClasses] = useState<Record<string, boolean>>({});
+    const [expandedItemClasses, setExpandedItemClasses] = useState<Record<string, boolean>>({});
+
+    // Feedback & Confirmation Modal
+    const [toast, setToast] = useState<ToastState>(null);
+    const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
+
+    const showToast = (type: 'success' | 'error', message: string) => {
+        setToast({ type, message });
+    };
+
+    useEffect(() => {
+        if (!toast) return;
+        const timer = window.setTimeout(() => setToast(null), 4000);
+        return () => window.clearTimeout(timer);
+    }, [toast]);
 
     useEffect(() => {
         fetchInitialData();
@@ -157,6 +304,7 @@ export function SetFeesPage() {
             if (classesRes.data?.length) setSelectedClassId(classesRes.data[0].id);
         } catch (error) {
             console.error('Error fetching initial data:', error);
+            showToast('error', 'Failed to load classes or academic year.');
         } finally {
             setLoading(false);
         }
@@ -176,7 +324,14 @@ export function SetFeesPage() {
 
             if (error) throw error;
             setStudents(data || []);
-            setSelectedStudentIds([]);
+
+            const pendingId = pendingStudentSelectionRef.current;
+            if (pendingId && (data || []).some((s: any) => s.id === pendingId)) {
+                setSelectedStudentIds([pendingId]);
+                pendingStudentSelectionRef.current = null;
+            } else {
+                setSelectedStudentIds([]);
+            }
         } catch (error) {
             console.error('Error fetching students:', error);
         } finally {
@@ -192,28 +347,14 @@ export function SetFeesPage() {
                 .select('*')
                 .eq('class_id', selectedClassId)
                 .eq('academic_year_id', currentYear.id)
-                .single();
+                .maybeSingle();
 
             if (data) {
-                setFees({
-                    admission_fee: Number(data.admission_fee) || 0,
-                    tuition_fee: Number(data.tuition_fee) || 0,
-                    betterment_fee: Number(data.betterment_fee) || 0,
-                    sports_fee: Number(data.sports_fee) || 0,
-                    reading_room_fee: Number(data.reading_room_fee) || 0,
-                    medical_fee: Number(data.medical_fee) || 0,
-                    laboratory_fee: Number(data.laboratory_fee) || 0,
-                    ave_fee: Number(data.ave_fee) || 0,
-                    swf: Number(data.swf) || 0,
-                    tbf: Number(data.tbf) || 0,
-                    examination_fee: Number(data.examination_fee) || 0,
-                    fines: Number(data.fines) || 0,
-                    others: Number(data.others) || 0
-                });
+                setFees(extractAcademicFees(data));
             } else {
                 setFees(initialFeeState);
             }
-        } catch (error) {
+        } catch {
             setFees(initialFeeState);
         }
     };
@@ -236,7 +377,7 @@ export function SetFeesPage() {
                 });
             }
             setItemFees(nextItems);
-        } catch (error) {
+        } catch {
             setItemFees(initialItemFeeState);
         }
     };
@@ -249,26 +390,14 @@ export function SetFeesPage() {
                 .select('*')
                 .eq('student_id', studentId)
                 .eq('academic_year_id', currentYear.id)
-                .single();
+                .maybeSingle();
 
             if (data) {
-                setFees({
-                    admission_fee: Number(data.admission_fee) || 0,
-                    tuition_fee: Number(data.tuition_fee) || 0,
-                    betterment_fee: Number(data.betterment_fee) || 0,
-                    sports_fee: Number(data.sports_fee) || 0,
-                    reading_room_fee: Number(data.reading_room_fee) || 0,
-                    medical_fee: Number(data.medical_fee) || 0,
-                    laboratory_fee: Number(data.laboratory_fee) || 0,
-                    ave_fee: Number(data.ave_fee) || 0,
-                    swf: Number(data.swf) || 0,
-                    tbf: Number(data.tbf) || 0,
-                    examination_fee: Number(data.examination_fee) || 0,
-                    fines: Number(data.fines) || 0,
-                    others: Number(data.others) || 0
-                });
+                setFees(extractAcademicFees(data));
+            } else {
+                fetchExistingFees();
             }
-        } catch (error) {
+        } catch {
             fetchExistingFees();
         }
     };
@@ -293,12 +422,10 @@ export function SetFeesPage() {
             } else {
                 fetchExistingItemFees();
             }
-        } catch (error) {
+        } catch {
             fetchExistingItemFees();
         }
     };
-
-
 
     const fetchPublishedOverview = async () => {
         if (!currentYear) return;
@@ -307,7 +434,12 @@ export function SetFeesPage() {
                 supabase.from('classes').select('*').order('numeric_value', { ascending: true }),
                 supabase.from('class_fees').select('*').eq('academic_year_id', currentYear.id),
                 supabase.from('student_fees').select('*').eq('academic_year_id', currentYear.id),
-                supabase.from('students').select('id, full_name, roll_number, class_id').eq('academic_year_id', currentYear.id).eq('is_active', true)
+                supabase
+                    .from('students')
+                    .select('id, full_name, roll_number, class_id')
+                    .eq('academic_year_id', currentYear.id)
+                    .eq('is_active', true)
+                    .order('roll_number', { ascending: true })
             ]);
 
             const classesData = classesRes.data || [];
@@ -316,26 +448,30 @@ export function SetFeesPage() {
             const studentsData = studentsRes.data || [];
             const studentMap = new Map(studentsData.map((s: any) => [s.id, s]));
 
-            const overviewList = classesData.map((cls: any) => {
+            const overviewList: AcademicOverviewRow[] = classesData.map((cls: any) => {
                 const classFee = classFeesData.find((cf: any) => cf.class_id === cls.id) || null;
+                const classFeeTotal = classFee
+                    ? Number(classFee.total_fee) || sumAcademicRow(classFee)
+                    : 0;
+                const classBreakdown = classFee ? extractAcademicFees(classFee) : initialFeeState;
+
                 const classStudentFees = studentFeesData.filter((sf: any) => {
                     const student = studentMap.get(sf.student_id);
                     if (!student) return false;
-                    const studentClassId = student.class_id || sf.class_id;
-                    return studentClassId === cls.id;
+                    return (student.class_id || sf.class_id) === cls.id;
                 });
 
-                const customStudents: any[] = [];
+                const customStudents: AcademicCustomStudent[] = [];
                 for (const sf of classStudentFees) {
                     const student = studentMap.get(sf.student_id);
                     if (!student) continue;
 
-                    let isCustom = false;
-                    if (!classFee) {
-                        isCustom = Number(sf.total_amount) > 0;
-                    } else {
-                        isCustom = Number(sf.total_amount) !== Number(classFee.total_fee);
-                    }
+                    const sfTotal = Number(sf.total_amount) || sumAcademicRow(sf);
+                    const sfBreakdown = extractAcademicFees(sf);
+
+                    const isCustom = !classFee
+                        ? sfTotal > 0
+                        : sfTotal !== classFeeTotal || !areAcademicFeesEqual(sfBreakdown, classBreakdown);
 
                     if (isCustom) {
                         customStudents.push({
@@ -343,15 +479,20 @@ export function SetFeesPage() {
                             studentFeeId: sf.id,
                             fullName: student.full_name,
                             rollNumber: student.roll_number,
-                            totalAmount: Number(sf.total_amount) || 0
+                            totalAmount: sfTotal,
+                            amountPaid: Number(sf.amount_paid) || 0,
+                            feeRow: sf
                         });
                     }
                 }
 
+                customStudents.sort((a, b) => a.fullName.localeCompare(b.fullName));
+
                 return {
                     classId: cls.id,
-                    className: `${cls.class_name}${cls.section ? ' - ' + cls.section : ''}`,
+                    className: `${cls.class_name}${cls.section ? ` - ${cls.section}` : ''}`,
                     classFee,
+                    classFeeTotal,
                     customStudents
                 };
             });
@@ -369,7 +510,12 @@ export function SetFeesPage() {
                 supabase.from('classes').select('*').order('numeric_value', { ascending: true }),
                 supabase.from('class_item_fees').select('*').eq('academic_year_id', currentYear.id),
                 supabase.from('student_item_fees').select('*').eq('academic_year_id', currentYear.id),
-                supabase.from('students').select('id, full_name, roll_number, class_id').eq('academic_year_id', currentYear.id).eq('is_active', true)
+                supabase
+                    .from('students')
+                    .select('id, full_name, roll_number, class_id')
+                    .eq('academic_year_id', currentYear.id)
+                    .eq('is_active', true)
+                    .order('roll_number', { ascending: true })
             ]);
 
             const classesData = classesRes.data || [];
@@ -378,19 +524,68 @@ export function SetFeesPage() {
             const studentsData = studentsRes.data || [];
             const studentMap = new Map(studentsData.map((s: any) => [s.id, s]));
 
-            const overviewList = classesData.map((cls: any) => {
+            const overviewList: ItemOverviewRow[] = classesData.map((cls: any) => {
                 const classItems = classItemData.filter((ci: any) => ci.class_id === cls.id);
-                const classStudentItems = studentItemData.filter((si: any) => {
-                    const student = studentMap.get(si.student_id);
-                    if (!student) return false;
-                    return (student.class_id || si.class_id) === cls.id;
+                const classBreakdown: ItemFeeBreakdown = { ...initialItemFeeState };
+                classItems.forEach((ci: any) => {
+                    if (ci.item_type in classBreakdown) {
+                        (classBreakdown as any)[ci.item_type] = Number(ci.amount) || 0;
+                    }
                 });
+                const classItemTotal = sumItemBreakdown(classBreakdown);
+                const hasClassDefault = classItems.length > 0 && classItemTotal > 0;
+
+                // Group student_item_fees rows by student_id for this class
+                const perStudentRows = new Map<string, any[]>();
+                studentItemData.forEach((si: any) => {
+                    const student = studentMap.get(si.student_id);
+                    if (!student) return;
+                    if ((student.class_id || si.class_id) !== cls.id) return;
+                    const existing = perStudentRows.get(si.student_id) || [];
+                    existing.push(si);
+                    perStudentRows.set(si.student_id, existing);
+                });
+
+                const customStudents: ItemCustomStudent[] = [];
+                perStudentRows.forEach((rows, studentId) => {
+                    const student = studentMap.get(studentId);
+                    if (!student) return;
+                    const breakdown: ItemFeeBreakdown = { ...initialItemFeeState };
+                    let amountPaid = 0;
+                    rows.forEach((r: any) => {
+                        if (r.item_type in breakdown) {
+                            (breakdown as any)[r.item_type] = Number(r.amount_total) || 0;
+                        }
+                        amountPaid += Number(r.amount_paid) || 0;
+                    });
+                    const totalAmount = sumItemBreakdown(breakdown);
+
+                    const isCustom = !hasClassDefault
+                        ? totalAmount > 0
+                        : !areItemBreakdownsEqual(breakdown, classBreakdown);
+
+                    if (isCustom) {
+                        customStudents.push({
+                            studentId: student.id,
+                            fullName: student.full_name,
+                            rollNumber: student.roll_number,
+                            totalAmount,
+                            amountPaid,
+                            breakdown
+                        });
+                    }
+                });
+
+                customStudents.sort((a, b) => a.fullName.localeCompare(b.fullName));
 
                 return {
                     classId: cls.id,
-                    className: `${cls.class_name}${cls.section ? ' - ' + cls.section : ''}`,
+                    className: `${cls.class_name}${cls.section ? ` - ${cls.section}` : ''}`,
                     classItems,
-                    studentItemsCount: classStudentItems.length
+                    classItemTotal,
+                    classBreakdown,
+                    hasClassDefault,
+                    customStudents
                 };
             });
 
@@ -404,7 +599,7 @@ export function SetFeesPage() {
         const numValue = value === '' ? 0 : parseFloat(value);
         setFees(prev => ({
             ...prev,
-            [field]: isNaN(numValue) ? 0 : numValue
+            [field]: isNaN(numValue) ? 0 : Math.max(0, numValue)
         }));
     };
 
@@ -412,25 +607,47 @@ export function SetFeesPage() {
         const numValue = value === '' ? 0 : parseFloat(value);
         setItemFees(prev => ({
             ...prev,
-            [itemKey]: isNaN(numValue) ? 0 : numValue
+            [itemKey]: isNaN(numValue) ? 0 : Math.max(0, numValue)
         }));
     };
 
-    const calculateTotal = () => {
-        return Object.values(fees).reduce((sum, val) => sum + val, 0);
+    const calculateTotal = () => Object.values(fees).reduce((sum, val) => sum + val, 0);
+    const calculateItemTotal = () => Object.values(itemFees).reduce((sum, val) => sum + val, 0);
+
+    const scrollToEditor = () => {
+        editorTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
-    const calculateItemTotal = () => {
-        return Object.values(itemFees).reduce((sum, val) => sum + val, 0);
+    const handleEditClassStructure = (classId: string, category: 'academic' | 'items') => {
+        pendingStudentSelectionRef.current = null;
+        setFeeCategory(category);
+        setApplyTo('class');
+        setSelectedStudentIds([]);
+        setSelectedClassId(classId);
+        scrollToEditor();
     };
 
-    const handleReset = () => {
-        if (window.confirm('Are you sure you want to reset all fee fields to 0?')) {
-            if (feeCategory === 'academic') {
-                setFees(initialFeeState);
-            } else {
-                setItemFees(initialItemFeeState);
-            }
+    const handleEditStudentStructure = (
+        classId: string,
+        studentId: string,
+        category: 'academic' | 'items'
+    ) => {
+        pendingStudentSelectionRef.current = studentId;
+        setFeeCategory(category);
+        setApplyTo('students');
+        if (selectedClassId === classId) {
+            setSelectedStudentIds([studentId]);
+        } else {
+            setSelectedClassId(classId);
+        }
+        scrollToEditor();
+    };
+
+    const toggleAccordion = (category: 'academic' | 'items', classId: string) => {
+        if (category === 'academic') {
+            setExpandedAcademicClasses(prev => ({ ...prev, [classId]: !prev[classId] }));
+        } else {
+            setExpandedItemClasses(prev => ({ ...prev, [classId]: !prev[classId] }));
         }
     };
 
@@ -439,7 +656,7 @@ export function SetFeesPage() {
         if (!selectedClassId || !currentYear) return;
         const totalAmount = calculateTotal();
         if (totalAmount === 0) {
-            alert('Please enter at least one fee amount');
+            showToast('error', 'Please enter at least one fee amount before publishing.');
             return;
         }
 
@@ -488,10 +705,10 @@ export function SetFeesPage() {
 
                     if (studentFeeErr) throw studentFeeErr;
                 }
-                alert('Academic fees saved and applied to all class students successfully!');
+                showToast('success', 'Academic fee structure saved and applied to whole class.');
             } else {
                 if (selectedStudentIds.length === 0) {
-                    alert('Please select at least one student.');
+                    showToast('error', 'Please select at least one student.');
                     setSaving(false);
                     return;
                 }
@@ -525,12 +742,12 @@ export function SetFeesPage() {
 
                 if (studentFeeErr) throw studentFeeErr;
 
-                alert(`Academic fees published for ${selectedStudentIds.length} student(s)!`);
+                showToast('success', `Custom academic fees published for ${selectedStudentIds.length} student(s).`);
             }
-            fetchPublishedOverview();
+            await fetchPublishedOverview();
         } catch (error: any) {
             console.error('Error saving fees:', error);
-            alert('Error saving fees: ' + error.message);
+            showToast('error', `Error saving fees: ${error.message}`);
         } finally {
             setSaving(false);
         }
@@ -541,14 +758,13 @@ export function SetFeesPage() {
         if (!selectedClassId || !currentYear) return;
         const totalItemsAmount = calculateItemTotal();
         if (totalItemsAmount === 0) {
-            alert('Please enter at least one item fee amount');
+            showToast('error', 'Please enter at least one ancillary item fee amount.');
             return;
         }
 
         setSaving(true);
         try {
             if (applyTo === 'class') {
-                // Upsert into class_item_fees for each non-zero item
                 for (const item of ANCILLARY_ITEMS) {
                     const amount = itemFees[item.key as keyof ItemFeeBreakdown];
                     const { error } = await supabase
@@ -564,12 +780,10 @@ export function SetFeesPage() {
                     if (error) throw error;
                 }
 
-                // Apply to students in class
                 if (students.length > 0) {
                     const studentIds = students.map(s => s.id);
                     for (const item of ANCILLARY_ITEMS) {
                         const amount = itemFees[item.key as keyof ItemFeeBreakdown];
-                        // Fetch existing paid amounts
                         const { data: existingRows } = await supabase
                             .from('student_item_fees')
                             .select('student_id, amount_paid')
@@ -600,10 +814,10 @@ export function SetFeesPage() {
                         if (upsertErr) throw upsertErr;
                     }
                 }
-                alert('Ancillary item fees saved for whole class successfully!');
+                showToast('success', 'Ancillary item fees saved for whole class.');
             } else {
                 if (selectedStudentIds.length === 0) {
-                    alert('Please select at least one student.');
+                    showToast('error', 'Please select at least one student.');
                     setSaving(false);
                     return;
                 }
@@ -640,12 +854,12 @@ export function SetFeesPage() {
                     if (upsertErr) throw upsertErr;
                 }
 
-                alert(`Ancillary item fees published for ${selectedStudentIds.length} student(s)!`);
+                showToast('success', `Custom item fees published for ${selectedStudentIds.length} student(s).`);
             }
-            fetchItemOverview();
+            await fetchItemOverview();
         } catch (error: any) {
             console.error('Error saving item fees:', error);
-            alert('Error saving item fees: ' + error.message);
+            showToast('error', `Error saving item fees: ${error.message}`);
         } finally {
             setSaving(false);
         }
@@ -659,608 +873,1024 @@ export function SetFeesPage() {
         }
     };
 
+    // Execute confirmed modal actions
+    const executeConfirmAction = async (mode: 'primary' | 'revert' = 'primary') => {
+        if (!confirmAction || !currentYear) return;
+
+        if (confirmAction.kind === 'reset') {
+            if (feeCategory === 'academic') {
+                setFees(initialFeeState);
+            } else {
+                setItemFees(initialItemFeeState);
+            }
+            setConfirmAction(null);
+            showToast('success', 'Fee fields reset to ₹0.');
+            return;
+        }
+
+        setDeleting(true);
+        try {
+            if (confirmAction.kind === 'delete_academic_class') {
+                const { error } = await supabase
+                    .from('class_fees')
+                    .delete()
+                    .eq('class_id', confirmAction.classId)
+                    .eq('academic_year_id', currentYear.id);
+
+                if (error) throw error;
+                if (selectedClassId === confirmAction.classId && applyTo === 'class') {
+                    setFees(initialFeeState);
+                }
+                await fetchPublishedOverview();
+                showToast('success', `Class-wide default fee deleted for ${confirmAction.className}.`);
+            } else if (confirmAction.kind === 'delete_academic_student') {
+                const { student, classId, classFee, classFeeTotal } = confirmAction;
+
+                if (mode === 'revert' && classFee) {
+                    const defaultFees = extractAcademicFees(classFee);
+                    const pendingAmount = Math.max(0, classFeeTotal - student.amountPaid);
+                    const { error } = await supabase
+                        .from('student_fees')
+                        .update({
+                            class_id: classId,
+                            total_amount: classFeeTotal,
+                            amount_pending: pendingAmount,
+                            ...defaultFees,
+                            updated_at: new Date().toISOString()
+                        })
+                        .eq('id', student.studentFeeId);
+
+                    if (error) throw error;
+                    if (selectedStudentIds.includes(student.studentId)) {
+                        setFees(defaultFees);
+                    }
+                    showToast('success', `${student.fullName} reverted to class default (₹${classFeeTotal.toLocaleString('en-IN')}).`);
+                } else {
+                    const { error } = await supabase
+                        .from('student_fees')
+                        .delete()
+                        .eq('id', student.studentFeeId);
+
+                    if (error) throw error;
+                    if (selectedStudentIds.includes(student.studentId)) {
+                        fetchExistingFees();
+                    }
+                    showToast('success', `Custom fee structure deleted for ${student.fullName}.`);
+                }
+                await fetchPublishedOverview();
+            } else if (confirmAction.kind === 'delete_items_class') {
+                const { error } = await supabase
+                    .from('class_item_fees')
+                    .delete()
+                    .eq('class_id', confirmAction.classId)
+                    .eq('academic_year_id', currentYear.id);
+
+                if (error) throw error;
+                if (selectedClassId === confirmAction.classId && applyTo === 'class') {
+                    setItemFees(initialItemFeeState);
+                }
+                await fetchItemOverview();
+                showToast('success', `Class-wide ancillary item fees deleted for ${confirmAction.className}.`);
+            } else if (confirmAction.kind === 'delete_items_student') {
+                const { student, classId, hasClassDefault, classBreakdown } = confirmAction;
+
+                if (mode === 'revert' && hasClassDefault) {
+                    for (const item of ANCILLARY_ITEMS) {
+                        const amount = classBreakdown[item.key];
+                        const { data: existingRow } = await supabase
+                            .from('student_item_fees')
+                            .select('amount_paid')
+                            .eq('student_id', student.studentId)
+                            .eq('academic_year_id', currentYear.id)
+                            .eq('item_type', item.key)
+                            .maybeSingle();
+
+                        const paid = Number(existingRow?.amount_paid) || 0;
+                        const { error } = await supabase
+                            .from('student_item_fees')
+                            .upsert({
+                                student_id: student.studentId,
+                                class_id: classId,
+                                academic_year_id: currentYear.id,
+                                item_type: item.key,
+                                amount_total: amount,
+                                amount_paid: paid,
+                                amount_pending: Math.max(0, amount - paid),
+                                updated_at: new Date().toISOString()
+                            }, { onConflict: 'student_id,academic_year_id,item_type' });
+
+                        if (error) throw error;
+                    }
+                    if (selectedStudentIds.includes(student.studentId)) {
+                        setItemFees(classBreakdown);
+                    }
+                    showToast('success', `${student.fullName} item fees reverted to class default.`);
+                } else {
+                    const { error } = await supabase
+                        .from('student_item_fees')
+                        .delete()
+                        .eq('student_id', student.studentId)
+                        .eq('academic_year_id', currentYear.id);
+
+                    if (error) throw error;
+                    if (selectedStudentIds.includes(student.studentId)) {
+                        fetchExistingItemFees();
+                    }
+                    showToast('success', `Custom item fees deleted for ${student.fullName}.`);
+                }
+                await fetchItemOverview();
+            }
+        } catch (error: any) {
+            console.error('Error deleting fee configuration:', error);
+            showToast('error', `Operation failed: ${error.message}`);
+        } finally {
+            setDeleting(false);
+            setConfirmAction(null);
+        }
+    };
+
+    const currentAcademicOverview = publishedOverview.find(o => o.classId === selectedClassId);
+    const currentItemOverview = itemPublishedOverview.find(o => o.classId === selectedClassId);
+    const customStudentIdSet = new Set(
+        feeCategory === 'academic'
+            ? (currentAcademicOverview?.customStudents.map(s => s.studentId) || [])
+            : (currentItemOverview?.customStudents.map(s => s.studentId) || [])
+    );
+
+    const filteredStudents = students.filter(
+        s =>
+            s.full_name.toLowerCase().includes(studentSearchQuery.toLowerCase()) ||
+            (s.roll_number && s.roll_number.toString().includes(studentSearchQuery))
+    );
+
+    const activeTotal = feeCategory === 'academic' ? calculateTotal() : calculateItemTotal();
+
     return (
-        <div className="set-fees-page">
-            <div className="page-header">
-                <button className="back-btn" onClick={() => navigate('/billing')}>
-                    <ChevronLeft size={20} />
-                    <span>Back to Billing</span>
-                </button>
-                <div className="header-titles">
-                    <h1>Fee Structure Management</h1>
-                    <p>Configure Academic Year Fees and 5 Ancillary Item Fees for classes or individual students</p>
+        <div className="set-fees-page" ref={editorTopRef}>
+            {/* Floating Toast Notification */}
+            {toast && (
+                <div className={`sf-toast ${toast.type}`} role="status" aria-live="polite">
+                    {toast.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
+                    <span>{toast.message}</span>
+                    <button
+                        type="button"
+                        className="sf-toast-close"
+                        onClick={() => setToast(null)}
+                        aria-label="Dismiss notification"
+                    >
+                        <X size={15} />
+                    </button>
                 </div>
-            </div>
+            )}
 
-            {/* Apple-Style Segmented Category Control */}
-            <div style={{
-                display: 'inline-flex',
-                background: '#F1F5F9',
-                padding: '4px',
-                borderRadius: '12px',
-                marginBottom: '24px',
-                gap: '4px'
-            }}>
+            {/* Top Navigation & Primary Action Bar */}
+            <header className="sf-topbar">
+                <div className="sf-topbar-left">
+                    <button type="button" className="sf-back-pill" onClick={() => navigate('/billing')}>
+                        <ChevronLeft size={16} />
+                        <span>Back to Billing</span>
+                    </button>
+                    <div className="sf-title-block">
+                        <h1>Fee Structure Management</h1>
+                        <p>
+                            Configure Academic Year Fees and 5 Ancillary Items for{' '}
+                            {currentYear ? currentYear.year_name : 'current session'}
+                        </p>
+                    </div>
+                </div>
+
+                <div className="sf-topbar-actions">
+                    <button
+                        type="button"
+                        className="sf-btn-secondary"
+                        onClick={() => setConfirmAction({ kind: 'reset' })}
+                        disabled={saving}
+                    >
+                        <RotateCcw size={16} />
+                        <span>Reset Changes</span>
+                    </button>
+                    <button
+                        type="button"
+                        className="sf-btn-primary"
+                        onClick={handleSave}
+                        disabled={saving || loading}
+                    >
+                        <Save size={16} />
+                        <span>
+                            {saving
+                                ? 'Publishing...'
+                                : feeCategory === 'academic'
+                                    ? 'Publish Fee Structure'
+                                    : 'Publish Item Structure'}
+                        </span>
+                    </button>
+                </div>
+            </header>
+
+            {/* Dual Category Switcher Cards */}
+            <section className="sf-category-grid" aria-label="Fee Category">
                 <button
                     type="button"
+                    className={`sf-category-card ${feeCategory === 'academic' ? 'active' : ''}`}
                     onClick={() => setFeeCategory('academic')}
-                    style={{
-                        padding: '10px 20px',
-                        borderRadius: '9px',
-                        border: 'none',
-                        background: feeCategory === 'academic' ? '#FFFFFF' : 'transparent',
-                        color: feeCategory === 'academic' ? '#0F172A' : '#64748B',
-                        fontWeight: 700,
-                        fontSize: '14px',
-                        boxShadow: feeCategory === 'academic' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        transition: 'all 0.2s ease'
-                    }}
                 >
-                    <Layers size={16} color={feeCategory === 'academic' ? '#2563EB' : '#64748B'} />
-                    Academic Year Fees
+                    <div className="sf-category-icon academic">
+                        <Layers size={22} />
+                    </div>
+                    <div className="sf-category-copy">
+                        <strong>Academic Year Fees</strong>
+                        <span>13 Fee Heads • Class Default & Custom Student Overrides</span>
+                    </div>
                 </button>
+
                 <button
                     type="button"
+                    className={`sf-category-card ${feeCategory === 'items' ? 'active' : ''}`}
                     onClick={() => setFeeCategory('items')}
-                    style={{
-                        padding: '10px 20px',
-                        borderRadius: '9px',
-                        border: 'none',
-                        background: feeCategory === 'items' ? '#FFFFFF' : 'transparent',
-                        color: feeCategory === 'items' ? '#0F172A' : '#64748B',
-                        fontWeight: 700,
-                        fontSize: '14px',
-                        boxShadow: feeCategory === 'items' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        transition: 'all 0.2s ease'
-                    }}
                 >
-                    <Package size={16} color={feeCategory === 'items' ? '#2563EB' : '#64748B'} />
-                    5 Ancillary Items (Uniform, Books, Van, Tie/Belt, Shoes)
+                    <div className="sf-category-icon items">
+                        <Package size={22} />
+                    </div>
+                    <div className="sf-category-copy">
+                        <strong>5 Ancillary Items</strong>
+                        <span>Uniform, Books, Van, Tie & Belt, Shoes</span>
+                    </div>
                 </button>
-            </div>
+            </section>
 
-            <div className="config-box">
-                <div className="selection-row">
-                    <div className="select-group">
-                        <label>Select Target Class</label>
-                        <select
-                            value={selectedClassId}
-                            onChange={(e) => {
-                                setSelectedClassId(e.target.value);
-                                setSelectedStudentIds([]);
-                            }}
-                            disabled={loading || saving}
-                        >
-                            {classes.map((cls) => (
-                                <option key={cls.id} value={cls.id}>
-                                    {cls.class_name} {cls.section ? `(${cls.section})` : ''}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div className="select-group">
-                        <label>Apply Fees To</label>
-                        <div className="toggle-container" style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                            <button
-                                type="button"
-                                className={`toggle-btn ${applyTo === 'class' ? 'active' : ''}`}
-                                onClick={() => setApplyTo('class')}
-                                style={{
-                                    padding: '8px 16px',
-                                    borderRadius: '8px',
-                                    border: '1px solid #E5E7EB',
-                                    background: applyTo === 'class' ? '#0071E3' : '#FFFFFF',
-                                    color: applyTo === 'class' ? '#FFFFFF' : '#1D1D1F',
-                                    fontWeight: '600',
-                                    cursor: 'pointer'
-                                }}
-                            >
-                                Whole Class
-                            </button>
-                            <button
-                                type="button"
-                                className={`toggle-btn ${applyTo === 'students' ? 'active' : ''}`}
-                                onClick={() => setApplyTo('students')}
-                                style={{
-                                    padding: '8px 16px',
-                                    borderRadius: '8px',
-                                    border: '1px solid #E5E7EB',
-                                    background: applyTo === 'students' ? '#0071E3' : '#FFFFFF',
-                                    color: applyTo === 'students' ? '#FFFFFF' : '#1D1D1F',
-                                    fontWeight: '600',
-                                    cursor: 'pointer'
-                                }}
-                            >
-                                Individual Students
-                            </button>
+            {/* Main Two-Column Editor Workspace */}
+            <section className="sf-workspace-grid">
+                {/* Left Column: Target Configuration */}
+                <div className="sf-surface-card sf-target-card">
+                    <div className="sf-card-header">
+                        <div className="sf-card-title-row">
+                            <SlidersHorizontal size={18} className="sf-card-icon" />
+                            <h2>Configure Target</h2>
                         </div>
+                        <span className={`sf-mode-badge ${applyTo === 'students' ? 'custom' : 'default'}`}>
+                            {applyTo === 'class' ? 'WHOLE CLASS' : 'INDIVIDUAL'}
+                        </span>
                     </div>
 
-                    <div className="select-group">
-                        <label>Academic Year</label>
-                        <div className="current-year-display">
-                            {currentYear ? currentYear.year_name : 'No Active Year'} (Current)
-                        </div>
-                    </div>
-                </div>
-
-                {applyTo === 'students' && (
-                    <div className="student-checklist-section" style={{
-                        marginTop: '20px',
-                        padding: '20px',
-                        background: '#F9FAFB',
-                        borderRadius: '12px',
-                        border: '1px solid #E5E7EB'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-                            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: '#1D1D1F' }}>
-                                Select Students ({selectedStudentIds.length} selected)
-                            </h3>
-                            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', cursor: 'pointer', fontWeight: '500', color: '#4B5563' }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={selectedStudentIds.length === students.length && students.length > 0}
-                                        onChange={(e) => {
-                                            if (e.target.checked) {
-                                                setSelectedStudentIds(students.map(s => s.id));
-                                            } else {
-                                                setSelectedStudentIds([]);
-                                            }
-                                        }}
-                                    />
-                                    Select All
-                                </label>
-                                <input
-                                    type="text"
-                                    placeholder="Search student..."
-                                    value={studentSearchQuery}
-                                    onChange={(e) => setStudentSearchQuery(e.target.value)}
-                                    style={{
-                                        padding: '6px 12px',
-                                        borderRadius: '6px',
-                                        border: '1px solid #D1D5DB',
-                                        fontSize: '13px'
-                                    }}
-                                />
+                    <div className="sf-form-stack">
+                        <div className="sf-field">
+                            <label htmlFor="sf-academic-year">Academic Year</label>
+                            <div id="sf-academic-year" className="sf-readonly-field">
+                                <span>{currentYear ? currentYear.year_name : 'No Active Year'}</span>
+                                <span className="sf-year-pill">Current</span>
                             </div>
                         </div>
 
-                        {fetchingStudents ? (
-                            <p style={{ color: '#6B7280', fontSize: '14px' }}>Loading students...</p>
-                        ) : students.length === 0 ? (
-                            <p style={{ color: '#6B7280', fontSize: '14px' }}>No students enrolled in this class.</p>
-                        ) : (
-                            <div style={{
-                                display: 'grid',
-                                gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-                                gap: '8px',
-                                maxHeight: '200px',
-                                overflowY: 'auto',
-                                padding: '4px'
-                            }}>
-                                {students
-                                    .filter(s => s.full_name.toLowerCase().includes(studentSearchQuery.toLowerCase()) ||
-                                        (s.roll_number && s.roll_number.toString().includes(studentSearchQuery)))
-                                    .map(student => (
-                                        <label
-                                            key={student.id}
-                                            style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '8px',
-                                                padding: '8px 12px',
-                                                background: selectedStudentIds.includes(student.id) ? '#EFF6FF' : '#FFFFFF',
-                                                border: selectedStudentIds.includes(student.id) ? '1px solid #3B82F6' : '1px solid #E5E7EB',
-                                                borderRadius: '8px',
-                                                cursor: 'pointer',
-                                                fontSize: '13px',
-                                                userSelect: 'none'
+                        <div className="sf-field">
+                            <label htmlFor="sf-target-class">Select Target Class</label>
+                            <select
+                                id="sf-target-class"
+                                className="sf-select"
+                                value={selectedClassId}
+                                onChange={(e) => {
+                                    pendingStudentSelectionRef.current = null;
+                                    setSelectedClassId(e.target.value);
+                                    setSelectedStudentIds([]);
+                                }}
+                                disabled={loading || saving}
+                            >
+                                {classes.map((cls) => (
+                                    <option key={cls.id} value={cls.id}>
+                                        {cls.class_name} {cls.section ? `(${cls.section})` : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="sf-field">
+                            <label>Apply Fees To</label>
+                            <div className="sf-segmented-control" role="tablist" aria-label="Apply scope">
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={applyTo === 'class'}
+                                    className={`sf-segment-btn ${applyTo === 'class' ? 'active' : ''}`}
+                                    onClick={() => setApplyTo('class')}
+                                >
+                                    Whole Class
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={applyTo === 'students'}
+                                    className={`sf-segment-btn ${applyTo === 'students' ? 'active' : ''}`}
+                                    onClick={() => setApplyTo('students')}
+                                >
+                                    Individual Students
+                                </button>
+                            </div>
+                        </div>
+
+                        {applyTo === 'students' && (
+                            <div className="sf-student-picker">
+                                <div className="sf-student-picker-header">
+                                    <div className="sf-student-picker-title">
+                                        <Users size={15} />
+                                        <span>Select Students ({selectedStudentIds.length})</span>
+                                    </div>
+                                    <label className="sf-select-all">
+                                        <input
+                                            type="checkbox"
+                                            checked={
+                                                students.length > 0 &&
+                                                selectedStudentIds.length === students.length
+                                            }
+                                            onChange={(e) => {
+                                                if (e.target.checked) {
+                                                    setSelectedStudentIds(students.map(s => s.id));
+                                                } else {
+                                                    setSelectedStudentIds([]);
+                                                }
                                             }}
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedStudentIds.includes(student.id)}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) {
-                                                        setSelectedStudentIds(prev => [...prev, student.id]);
-                                                    } else {
-                                                        setSelectedStudentIds(prev => prev.filter(id => id !== student.id));
-                                                    }
-                                                }}
-                                            />
-                                            <span style={{ fontWeight: '500', color: '#1F2937' }}>
-                                                {student.roll_number ? `#${student.roll_number} ` : ''}{student.full_name}
-                                            </span>
-                                        </label>
-                                    ))}
+                                        />
+                                        <span>Select All</span>
+                                    </label>
+                                </div>
+
+                                <div className="sf-search-box">
+                                    <Search size={15} />
+                                    <input
+                                        type="text"
+                                        placeholder="Search student by name or roll..."
+                                        value={studentSearchQuery}
+                                        onChange={(e) => setStudentSearchQuery(e.target.value)}
+                                    />
+                                </div>
+
+                                {fetchingStudents ? (
+                                    <div className="sf-student-empty">Loading students...</div>
+                                ) : filteredStudents.length === 0 ? (
+                                    <div className="sf-student-empty">
+                                        {students.length === 0
+                                            ? 'No students enrolled in this class.'
+                                            : 'No matching students found.'}
+                                    </div>
+                                ) : (
+                                    <div className="sf-student-list">
+                                        {filteredStudents.map((student) => {
+                                            const checked = selectedStudentIds.includes(student.id);
+                                            const isCustomized = customStudentIdSet.has(student.id);
+                                            return (
+                                                <label
+                                                    key={student.id}
+                                                    className={`sf-student-row ${checked ? 'selected' : ''}`}
+                                                >
+                                                    <div className="sf-student-row-left">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            onChange={(e) => {
+                                                                if (e.target.checked) {
+                                                                    setSelectedStudentIds(prev => [...prev, student.id]);
+                                                                } else {
+                                                                    setSelectedStudentIds(prev =>
+                                                                        prev.filter(id => id !== student.id)
+                                                                    );
+                                                                }
+                                                            }}
+                                                        />
+                                                        <span className="sf-student-name">
+                                                            {student.roll_number ? `#${student.roll_number} ` : ''}
+                                                            {student.full_name}
+                                                        </span>
+                                                    </div>
+                                                    {isCustomized && (
+                                                        <span className="sf-custom-dot-badge">Custom</span>
+                                                    )}
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
                         )}
-                    </div>
-                )}
 
-                {/* Academic Fee Configuration Grid */}
-                {feeCategory === 'academic' ? (
-                    <div className="fee-form-grid">
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>1. Admission / Re-Admission Fee</h3>
-                                <p className="fee-sub">ಪ್ರವೇಶ / ಪುನಃ ಪ್ರವೇಶ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.admission_fee || ''}
-                                    onChange={(e) => handleInputChange('admission_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card highlight">
-                            <div className="fee-card-header">
-                                <h3>2. Tuition Fee</h3>
-                                <p className="fee-sub">ಬೋಧನಾ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.tuition_fee || ''}
-                                    onChange={(e) => handleInputChange('tuition_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>3. Betterment Fee</h3>
-                                <p className="fee-sub">ಅಭಿವೃದ್ಧಿ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.betterment_fee || ''}
-                                    onChange={(e) => handleInputChange('betterment_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>4. Sports Fee</h3>
-                                <p className="fee-sub">ಕ್ರೀಡಾ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.sports_fee || ''}
-                                    onChange={(e) => handleInputChange('sports_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>5. Reading Room Fee</h3>
-                                <p className="fee-sub">ವಾಚನಾಲಯ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.reading_room_fee || ''}
-                                    onChange={(e) => handleInputChange('reading_room_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>6. Medical Fee</h3>
-                                <p className="fee-sub">ವೈದ್ಯಕೀಯ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.medical_fee || ''}
-                                    onChange={(e) => handleInputChange('medical_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>7. Laboratory Fee</h3>
-                                <p className="fee-sub">ಪ್ರಯೋಗಶಾಲಾ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.laboratory_fee || ''}
-                                    onChange={(e) => handleInputChange('laboratory_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>8. AVE Fee</h3>
-                                <p className="fee-sub">ಶ್ರವಣ-ದೃಶ್ಯ ಶಿಕ್ಷಣ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.ave_fee || ''}
-                                    onChange={(e) => handleInputChange('ave_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>9. SWF</h3>
-                                <p className="fee-sub">ವಿದ್ಯಾರ್ಥಿ ಕ್ಷೇಮಾಭಿವೃದ್ಧಿ ನಿಧಿ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.swf || ''}
-                                    onChange={(e) => handleInputChange('swf', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>10. TBF</h3>
-                                <p className="fee-sub">ಉಪಾಧ್ಯಾಯರ ಕಲ್ಯಾಣ ನಿಧಿ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.tbf || ''}
-                                    onChange={(e) => handleInputChange('tbf', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>11. Examination Fee</h3>
-                                <p className="fee-sub">ಪರೀಕ್ಷಾ ಶುಲ್ಕ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.examination_fee || ''}
-                                    onChange={(e) => handleInputChange('examination_fee', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>12. Fines</h3>
-                                <p className="fee-sub">ದಂಡ</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.fines || ''}
-                                    onChange={(e) => handleInputChange('fines', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="fee-card">
-                            <div className="fee-card-header">
-                                <h3>13. Others</h3>
-                                <p className="fee-sub">ಇತರೆ ಶುಲ್ಕಗಳು</p>
-                            </div>
-                            <div className="fee-input-wrapper">
-                                <span>₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={fees.others || ''}
-                                    onChange={(e) => handleInputChange('others', e.target.value)}
-                                    placeholder="0"
-                                />
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    /* 5 Ancillary Items Configuration Grid */
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-                        gap: '20px',
-                        marginTop: '24px'
-                    }}>
-                        {ANCILLARY_ITEMS.map((item) => (
-                            <div
-                                key={item.key}
-                                style={{
-                                    background: '#FFFFFF',
-                                    border: '1px solid #E2E8F0',
-                                    borderRadius: '16px',
-                                    padding: '24px',
-                                    boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    justifyContent: 'space-between',
-                                    gap: '16px'
-                                }}
-                            >
-                                <div>
-                                    <div style={{ fontSize: '24px', marginBottom: '8px' }}>{item.icon}</div>
-                                    <h3 style={{ margin: '0 0 4px 0', fontSize: '16px', fontWeight: 700, color: '#0F172A' }}>
-                                        {item.label_en}
-                                    </h3>
-                                    <p style={{ margin: 0, fontSize: '13px', color: '#64748B' }}>
-                                        {item.label_kn}
-                                    </p>
-                                </div>
-                                <div style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    background: '#F8FAFC',
-                                    border: '1px solid #CBD5E1',
-                                    borderRadius: '10px',
-                                    padding: '0 12px'
-                                }}>
-                                    <span style={{ fontSize: '16px', fontWeight: 600, color: '#64748B', marginRight: '6px' }}>₹</span>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={itemFees[item.key as keyof ItemFeeBreakdown] || ''}
-                                        onChange={(e) => handleItemInputChange(item.key as keyof ItemFeeBreakdown, e.target.value)}
-                                        placeholder="0"
-                                        style={{
-                                            border: 'none',
-                                            background: 'transparent',
-                                            width: '100%',
-                                            padding: '12px 0',
-                                            fontSize: '16px',
-                                            fontWeight: 700,
-                                            color: '#0F172A',
-                                            outline: 'none'
-                                        }}
-                                    />
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                <div className="total-calculation-bar">
-                    <div className="total-label">
-                        <span>Total Set Fee</span>
-                        <strong>
-                            ₹ {feeCategory === 'academic' ? calculateTotal().toLocaleString() : calculateItemTotal().toLocaleString()}
-                        </strong>
-                    </div>
-
-                    <div className="form-actions">
-                        <button
-                            type="button"
-                            className="btn-reset"
-                            onClick={handleReset}
-                            disabled={saving}
-                        >
-                            <RotateCcw size={18} />
-                            <span>Reset</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            className="btn-save"
-                            onClick={handleSave}
-                            disabled={saving}
-                        >
-                            <Save size={18} />
-                            <span>
-                                {saving ? 'Saving...' : feeCategory === 'academic' ? 'Publish Academic Fees' : 'Publish Ancillary Item Fees'}
+                        <div className="sf-summary-box">
+                            <span className="sf-summary-label">
+                                {feeCategory === 'academic' ? 'Total Academic Fee' : 'Total Item Fees'}
                             </span>
-                        </button>
+                            <strong className="sf-summary-amount">
+                                ₹{activeTotal.toLocaleString('en-IN')}
+                            </strong>
+                            <span className="sf-summary-hint">
+                                {applyTo === 'class'
+                                    ? 'Applies to class default and all enrolled students'
+                                    : selectedStudentIds.length === 1
+                                        ? 'Editing custom structure for 1 selected student'
+                                        : `Applies to ${selectedStudentIds.length} selected student(s)`}
+                            </span>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            {/* Overview / Existing Structures */}
-            <div style={{ marginTop: '40px' }}>
-                <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', marginBottom: '16px' }}>
-                    {feeCategory === 'academic' ? 'Current Academic Fee Structures' : 'Current Ancillary Item Structures'}
-                </h2>
-
-                {feeCategory === 'academic' ? (
-                    <div className="overview-accordion">
-                        {publishedOverview.map((item: any) => (
-                            <div key={item.classId} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', marginBottom: '12px', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <div>
-                                    <h4 style={{ margin: '0 0 4px 0', fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>{item.className}</h4>
-                                    <span style={{ fontSize: '13px', color: '#64748B' }}>
-                                        {item.classFee ? `Class Fee: ₹${Number(item.classFee.total_fee).toLocaleString()}` : 'No class fee configured'}
-                                        {item.customStudents.length > 0 ? ` • ${item.customStudents.length} student(s) customized` : ''}
-                                    </span>
-                                </div>
-                                <button
-                                    onClick={() => setSelectedClassId(item.classId)}
-                                    style={{ padding: '6px 14px', background: '#EFF6FF', color: '#2563EB', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}
-                                >
-                                    Configure
-                                </button>
-                            </div>
-                        ))}
+                {/* Right Column: Fee Particulars List */}
+                <div className="sf-surface-card sf-particulars-card">
+                    <div className="sf-card-header">
+                        <div className="sf-card-title-row">
+                            <IndianRupee size={18} className="sf-card-icon" />
+                            <h2>
+                                {feeCategory === 'academic'
+                                    ? 'Enter Fee Particulars (13 Items)'
+                                    : 'Enter Ancillary Item Particulars (5 Items)'}
+                            </h2>
+                        </div>
+                        <span className="sf-total-pill">
+                            Total: ₹{activeTotal.toLocaleString('en-IN')}
+                        </span>
                     </div>
-                ) : (
-                    <div className="overview-accordion">
-                        {itemPublishedOverview.map((item: any) => (
-                            <div key={item.classId} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', marginBottom: '12px', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <div>
-                                    <h4 style={{ margin: '0 0 4px 0', fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>{item.className}</h4>
-                                    <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '6px' }}>
-                                        {item.classItems.map((ci: any) => (
-                                            <span key={ci.item_type} style={{ fontSize: '12px', background: '#F1F5F9', padding: '2px 8px', borderRadius: '6px', color: '#334155', fontWeight: 600 }}>
-                                                {ci.item_type}: ₹{Number(ci.amount).toLocaleString()}
-                                            </span>
-                                        ))}
+
+                    {feeCategory === 'academic' ? (
+                        <div className="sf-particulars-list">
+                            {ACADEMIC_FEE_HEADS.map((head) => (
+                                <div
+                                    key={head.key}
+                                    className={`sf-particular-row ${head.highlight ? 'highlight' : ''}`}
+                                >
+                                    <div className="sf-particular-label">
+                                        <span className="sf-particular-title">
+                                            {head.number}. {head.labelEn}
+                                        </span>
+                                        <span className="sf-particular-sub">{head.labelKn}</span>
+                                    </div>
+                                    <div className="sf-amount-input">
+                                        <span>₹</span>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={fees[head.key] || ''}
+                                            onChange={(e) => handleInputChange(head.key, e.target.value)}
+                                            placeholder="0"
+                                            aria-label={head.labelEn}
+                                        />
                                     </div>
                                 </div>
-                                <button
-                                    onClick={() => setSelectedClassId(item.classId)}
-                                    style={{ padding: '6px 14px', background: '#EFF6FF', color: '#2563EB', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}
-                                >
-                                    Configure
-                                </button>
-                            </div>
-                        ))}
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="sf-particulars-list">
+                            {ANCILLARY_ITEMS.map((item, idx) => (
+                                <div key={item.key} className="sf-particular-row">
+                                    <div className="sf-particular-label with-icon">
+                                        <span className="sf-item-emoji" aria-hidden="true">
+                                            {item.icon}
+                                        </span>
+                                        <div>
+                                            <span className="sf-particular-title">
+                                                {idx + 1}. {item.label_en}
+                                            </span>
+                                            <span className="sf-particular-sub">{item.label_kn}</span>
+                                        </div>
+                                    </div>
+                                    <div className="sf-amount-input">
+                                        <span>₹</span>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={itemFees[item.key as keyof ItemFeeBreakdown] || ''}
+                                            onChange={(e) =>
+                                                handleItemInputChange(
+                                                    item.key as keyof ItemFeeBreakdown,
+                                                    e.target.value
+                                                )
+                                            }
+                                            placeholder="0"
+                                            aria-label={item.label_en}
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    <div className="sf-card-footer">
+                        <div className="sf-footer-total">
+                            <span>{feeCategory === 'academic' ? 'Total Academic Fee' : 'Total Item Fees'}</span>
+                            <strong>₹{activeTotal.toLocaleString('en-IN')}</strong>
+                        </div>
+                        <div className="sf-footer-actions">
+                            <button
+                                type="button"
+                                className="sf-btn-secondary"
+                                onClick={() => setConfirmAction({ kind: 'reset' })}
+                                disabled={saving}
+                            >
+                                <RotateCcw size={16} />
+                                <span>Reset Changes</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="sf-btn-primary"
+                                onClick={handleSave}
+                                disabled={saving || loading}
+                            >
+                                <Save size={16} />
+                                <span>
+                                    {saving
+                                        ? 'Publishing...'
+                                        : feeCategory === 'academic'
+                                            ? 'Publish Fee Structure'
+                                            : 'Publish Item Structure'}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* Published Structures Overview (Expandable Class Accordions) */}
+            <section className="sf-surface-card sf-overview-card">
+                <div className="sf-overview-header">
+                    <h2>
+                        {feeCategory === 'academic'
+                            ? 'Current Academic Fee Structures'
+                            : 'Current Ancillary Item Structures'}
+                    </h2>
+                    <p>
+                        View class-wide structures and individual student custom configurations for{' '}
+                        {currentYear ? currentYear.year_name : 'current session'}
+                    </p>
+                </div>
+
+                {feeCategory === 'academic' ? (
+                    <div className="sf-accordion-list">
+                        {publishedOverview.map((item) => {
+                            const isExpanded = !!expandedAcademicClasses[item.classId];
+                            const hasAny = !!item.classFee || item.customStudents.length > 0;
+
+                            return (
+                                <div key={item.classId} className={`sf-accordion-item ${isExpanded ? 'expanded' : ''}`}>
+                                    <button
+                                        type="button"
+                                        className="sf-accordion-trigger"
+                                        onClick={() => toggleAccordion('academic', item.classId)}
+                                        aria-expanded={isExpanded}
+                                    >
+                                        <div className="sf-accordion-title-group">
+                                            <span className="sf-class-name">{item.className}</span>
+                                            {!hasAny && (
+                                                <span className="sf-muted-empty">No fees configured</span>
+                                            )}
+                                            {item.classFee && (
+                                                <span className="sf-badge-blue">
+                                                    Class Default: ₹{item.classFeeTotal.toLocaleString('en-IN')}
+                                                </span>
+                                            )}
+                                            {item.customStudents.length > 0 && (
+                                                <span className="sf-badge-amber">
+                                                    {item.customStudents.length} Customized{' '}
+                                                    {item.customStudents.length === 1 ? 'Student' : 'Students'}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <ChevronRight
+                                            size={16}
+                                            className={`sf-accordion-chevron ${isExpanded ? 'rotated' : ''}`}
+                                        />
+                                    </button>
+
+                                    {isExpanded && (
+                                        <div className="sf-accordion-body">
+                                            {/* Class-Wide Default Fee */}
+                                            <div className="sf-overview-section">
+                                                <div className="sf-overview-section-label">CLASS-WIDE DEFAULT FEE</div>
+                                                {item.classFee ? (
+                                                    <div className="sf-class-default-box">
+                                                        <div className="sf-class-default-info">
+                                                            <strong>
+                                                                ₹{item.classFeeTotal.toLocaleString('en-IN')}
+                                                            </strong>
+                                                            <div className="sf-breakdown-chips">
+                                                                {ACADEMIC_FEE_HEADS.filter(
+                                                                    (h) => Number(item.classFee[h.key]) > 0
+                                                                ).map((h) => (
+                                                                    <span key={h.key} className="sf-chip">
+                                                                        {h.labelEn}: ₹
+                                                                        {Number(item.classFee[h.key]).toLocaleString(
+                                                                            'en-IN'
+                                                                        )}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                        <div className="sf-row-actions">
+                                                            <button
+                                                                type="button"
+                                                                className="sf-action-edit"
+                                                                onClick={() =>
+                                                                    handleEditClassStructure(item.classId, 'academic')
+                                                                }
+                                                            >
+                                                                <Pencil size={13} />
+                                                                <span>Edit</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="sf-action-delete"
+                                                                onClick={() =>
+                                                                    setConfirmAction({
+                                                                        kind: 'delete_academic_class',
+                                                                        classId: item.classId,
+                                                                        className: item.className,
+                                                                        totalAmount: item.classFeeTotal
+                                                                    })
+                                                                }
+                                                            >
+                                                                <Trash2 size={13} />
+                                                                <span>Delete</span>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="sf-dashed-empty">
+                                                        <span>No class-wide default fee is currently configured.</span>
+                                                        <button
+                                                            type="button"
+                                                            className="sf-inline-set-btn"
+                                                            onClick={() =>
+                                                                handleEditClassStructure(item.classId, 'academic')
+                                                            }
+                                                        >
+                                                            Set Class Default
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {/* Custom Student Fees */}
+                                            <div className="sf-overview-section">
+                                                <div className="sf-overview-section-label">CUSTOM STUDENT FEES</div>
+                                                {item.customStudents.length === 0 ? (
+                                                    <div className="sf-dashed-empty">
+                                                        <span>No individual student custom configurations.</span>
+                                                    </div>
+                                                ) : (
+                                                    <div className="sf-custom-student-list">
+                                                        {item.customStudents.map((student) => (
+                                                            <div
+                                                                key={student.studentId}
+                                                                className="sf-custom-student-row"
+                                                            >
+                                                                <div className="sf-custom-student-info">
+                                                                    <span className="sf-custom-student-name">
+                                                                        {student.fullName}
+                                                                    </span>
+                                                                    <span className="sf-custom-student-total">
+                                                                        (Custom Total: ₹
+                                                                        {student.totalAmount.toLocaleString('en-IN')})
+                                                                    </span>
+                                                                </div>
+                                                                <div className="sf-row-actions">
+                                                                    <button
+                                                                        type="button"
+                                                                        className="sf-action-edit"
+                                                                        onClick={() =>
+                                                                            handleEditStudentStructure(
+                                                                                item.classId,
+                                                                                student.studentId,
+                                                                                'academic'
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Pencil size={13} />
+                                                                        <span>Edit</span>
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="sf-action-delete"
+                                                                        onClick={() =>
+                                                                            setConfirmAction({
+                                                                                kind: 'delete_academic_student',
+                                                                                classId: item.classId,
+                                                                                className: item.className,
+                                                                                student,
+                                                                                classFee: item.classFee,
+                                                                                classFeeTotal: item.classFeeTotal
+                                                                            })
+                                                                        }
+                                                                    >
+                                                                        <Trash2 size={13} />
+                                                                        <span>Delete</span>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <div className="sf-accordion-list">
+                        {itemPublishedOverview.map((item) => {
+                            const isExpanded = !!expandedItemClasses[item.classId];
+                            const hasAny = item.hasClassDefault || item.customStudents.length > 0;
+
+                            return (
+                                <div key={item.classId} className={`sf-accordion-item ${isExpanded ? 'expanded' : ''}`}>
+                                    <button
+                                        type="button"
+                                        className="sf-accordion-trigger"
+                                        onClick={() => toggleAccordion('items', item.classId)}
+                                        aria-expanded={isExpanded}
+                                    >
+                                        <div className="sf-accordion-title-group">
+                                            <span className="sf-class-name">{item.className}</span>
+                                            {!hasAny && (
+                                                <span className="sf-muted-empty">No item fees configured</span>
+                                            )}
+                                            {item.hasClassDefault && (
+                                                <span className="sf-badge-blue">
+                                                    Total Item Fees: ₹{item.classItemTotal.toLocaleString('en-IN')}
+                                                </span>
+                                            )}
+                                            {item.customStudents.length > 0 && (
+                                                <span className="sf-badge-amber">
+                                                    {item.customStudents.length} Customized{' '}
+                                                    {item.customStudents.length === 1 ? 'Student' : 'Students'}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <ChevronRight
+                                            size={16}
+                                            className={`sf-accordion-chevron ${isExpanded ? 'rotated' : ''}`}
+                                        />
+                                    </button>
+
+                                    {isExpanded && (
+                                        <div className="sf-accordion-body">
+                                            {/* Class-Wide Default Item Fees */}
+                                            <div className="sf-overview-section">
+                                                <div className="sf-overview-section-label">
+                                                    CLASS-WIDE DEFAULT ITEM FEES
+                                                </div>
+                                                {item.hasClassDefault ? (
+                                                    <div className="sf-class-default-box">
+                                                        <div className="sf-class-default-info">
+                                                            <strong>
+                                                                Total Item Fees: ₹
+                                                                {item.classItemTotal.toLocaleString('en-IN')}
+                                                            </strong>
+                                                            <div className="sf-breakdown-chips">
+                                                                {ANCILLARY_ITEMS.filter(
+                                                                    (ai) => item.classBreakdown[ai.key] > 0
+                                                                ).map((ai) => (
+                                                                    <span key={ai.key} className="sf-chip">
+                                                                        {ai.icon} {ai.shortLabel}: ₹
+                                                                        {item.classBreakdown[ai.key].toLocaleString(
+                                                                            'en-IN'
+                                                                        )}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                        <div className="sf-row-actions">
+                                                            <button
+                                                                type="button"
+                                                                className="sf-action-edit"
+                                                                onClick={() =>
+                                                                    handleEditClassStructure(item.classId, 'items')
+                                                                }
+                                                            >
+                                                                <Pencil size={13} />
+                                                                <span>Edit</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="sf-action-delete"
+                                                                onClick={() =>
+                                                                    setConfirmAction({
+                                                                        kind: 'delete_items_class',
+                                                                        classId: item.classId,
+                                                                        className: item.className,
+                                                                        totalAmount: item.classItemTotal
+                                                                    })
+                                                                }
+                                                            >
+                                                                <Trash2 size={13} />
+                                                                <span>Delete</span>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="sf-dashed-empty">
+                                                        <span>
+                                                            No class-wide default item fees are currently configured.
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            className="sf-inline-set-btn"
+                                                            onClick={() =>
+                                                                handleEditClassStructure(item.classId, 'items')
+                                                            }
+                                                        >
+                                                            Set Class Item Fees
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {/* Custom Student Item Fees */}
+                                            <div className="sf-overview-section">
+                                                <div className="sf-overview-section-label">
+                                                    CUSTOM STUDENT ITEM FEES
+                                                </div>
+                                                {item.customStudents.length === 0 ? (
+                                                    <div className="sf-dashed-empty">
+                                                        <span>No individual student custom item configurations.</span>
+                                                    </div>
+                                                ) : (
+                                                    <div className="sf-custom-student-list">
+                                                        {item.customStudents.map((student) => (
+                                                            <div
+                                                                key={student.studentId}
+                                                                className="sf-custom-student-row"
+                                                            >
+                                                                <div className="sf-custom-student-info-col">
+                                                                    <div className="sf-custom-student-info">
+                                                                        <span className="sf-custom-student-name">
+                                                                            {student.fullName}
+                                                                        </span>
+                                                                        <span className="sf-custom-student-total">
+                                                                            (Total Item Fees: ₹
+                                                                            {student.totalAmount.toLocaleString('en-IN')}
+                                                                            )
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="sf-breakdown-chips">
+                                                                        {ANCILLARY_ITEMS.filter(
+                                                                            (ai) => student.breakdown[ai.key] > 0
+                                                                        ).map((ai) => (
+                                                                            <span key={ai.key} className="sf-chip warm">
+                                                                                {ai.icon} {ai.shortLabel}: ₹
+                                                                                {student.breakdown[
+                                                                                    ai.key
+                                                                                ].toLocaleString('en-IN')}
+                                                                            </span>
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
+                                                                <div className="sf-row-actions">
+                                                                    <button
+                                                                        type="button"
+                                                                        className="sf-action-edit"
+                                                                        onClick={() =>
+                                                                            handleEditStudentStructure(
+                                                                                item.classId,
+                                                                                student.studentId,
+                                                                                'items'
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Pencil size={13} />
+                                                                        <span>Edit</span>
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="sf-action-delete"
+                                                                        onClick={() =>
+                                                                            setConfirmAction({
+                                                                                kind: 'delete_items_student',
+                                                                                classId: item.classId,
+                                                                                className: item.className,
+                                                                                student,
+                                                                                hasClassDefault: item.hasClassDefault,
+                                                                                classBreakdown: item.classBreakdown,
+                                                                                classItemTotal: item.classItemTotal
+                                                                            })
+                                                                        }
+                                                                    >
+                                                                        <Trash2 size={13} />
+                                                                        <span>Delete</span>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
-            </div>
+            </section>
+
+            {/* Apple-Style Confirmation Modal */}
+            {confirmAction && (
+                <div
+                    className="sf-modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    onClick={() => !deleting && setConfirmAction(null)}
+                >
+                    <div className="sf-modal-card" onClick={(e) => e.stopPropagation()}>
+                        <div className="sf-modal-header">
+                            <h3>
+                                {confirmAction.kind === 'reset'
+                                    ? 'Reset Fee Fields?'
+                                    : confirmAction.kind === 'delete_academic_class' ||
+                                        confirmAction.kind === 'delete_items_class'
+                                        ? `Delete ${confirmAction.className} Class Default?`
+                                        : `Delete Custom Fees for ${confirmAction.student.fullName}?`}
+                            </h3>
+                            <button
+                                type="button"
+                                className="sf-modal-close"
+                                onClick={() => !deleting && setConfirmAction(null)}
+                                aria-label="Close modal"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <p className="sf-modal-body">
+                            {confirmAction.kind === 'reset' &&
+                                'All fee inputs currently in the editor will be cleared to ₹0. This will not change published structures until you click Publish.'}
+
+                            {confirmAction.kind === 'delete_academic_class' &&
+                                `This removes the class-wide default academic fee (₹${confirmAction.totalAmount.toLocaleString('en-IN')}) for ${confirmAction.className}. Existing individual student records will remain unchanged.`}
+
+                            {confirmAction.kind === 'delete_items_class' &&
+                                `This removes the class-wide default ancillary item fees (₹${confirmAction.totalAmount.toLocaleString('en-IN')}) for ${confirmAction.className}. Existing individual student item records will remain unchanged.`}
+
+                            {confirmAction.kind === 'delete_academic_student' && (
+                                <>
+                                    Custom total: <strong>₹{confirmAction.student.totalAmount.toLocaleString('en-IN')}</strong>.{' '}
+                                    {confirmAction.student.amountPaid > 0 && (
+                                        <span className="sf-modal-warning">
+                                            Warning: ₹{confirmAction.student.amountPaid.toLocaleString('en-IN')} has already been paid by this student.{' '}
+                                        </span>
+                                    )}
+                                    {confirmAction.classFee
+                                        ? `You can revert this student to the ${confirmAction.className} class default (₹${confirmAction.classFeeTotal.toLocaleString('en-IN')}) or delete their fee record completely.`
+                                        : 'This will delete their custom academic fee record for the current academic year.'}
+                                </>
+                            )}
+
+                            {confirmAction.kind === 'delete_items_student' && (
+                                <>
+                                    Custom item fees total: <strong>₹{confirmAction.student.totalAmount.toLocaleString('en-IN')}</strong>.{' '}
+                                    {confirmAction.student.amountPaid > 0 && (
+                                        <span className="sf-modal-warning">
+                                            Warning: ₹{confirmAction.student.amountPaid.toLocaleString('en-IN')} has already been paid toward item fees.{' '}
+                                        </span>
+                                    )}
+                                    {confirmAction.hasClassDefault
+                                        ? `You can revert this student to the ${confirmAction.className} class item default (₹${confirmAction.classItemTotal.toLocaleString('en-IN')}) or delete their item fee records completely.`
+                                        : 'This will delete their custom ancillary item fee records for the current academic year.'}
+                                </>
+                            )}
+                        </p>
+
+                        <div className="sf-modal-actions">
+                            <button
+                                type="button"
+                                className="sf-btn-secondary"
+                                onClick={() => setConfirmAction(null)}
+                                disabled={deleting}
+                            >
+                                Cancel
+                            </button>
+
+                            {((confirmAction.kind === 'delete_academic_student' && confirmAction.classFee) ||
+                                (confirmAction.kind === 'delete_items_student' && confirmAction.hasClassDefault)) && (
+                                <button
+                                    type="button"
+                                    className="sf-btn-revert"
+                                    onClick={() => executeConfirmAction('revert')}
+                                    disabled={deleting}
+                                >
+                                    {deleting ? 'Applying...' : 'Revert to Class Default'}
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                className={confirmAction.kind === 'reset' ? 'sf-btn-primary' : 'sf-btn-danger'}
+                                onClick={() => executeConfirmAction('primary')}
+                                disabled={deleting}
+                            >
+                                {deleting
+                                    ? 'Deleting...'
+                                    : confirmAction.kind === 'reset'
+                                        ? 'Reset Fields'
+                                        : 'Delete'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
