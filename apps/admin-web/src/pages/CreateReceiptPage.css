@@ -574,7 +574,7 @@
     outline: none;
 }
 
-/* Right Column: 5 Ancillary Items Checklist (Image 2 Design) */
+/* Right Column: 5 Ancillary Items Checklist */
 .cr-items-checklist {
     display: flex;
     flex-direction: column;
@@ -716,11 +716,11 @@
     color: #059669;
 }
 
-/* Modal */
+/* Green / Red Popup Modal */
 .cr-modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.42);
+    background: rgba(15, 23, 42, 0.44);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     display: flex;
@@ -736,17 +736,17 @@
     background: #FFFFFF;
     border-radius: 22px;
     padding: 28px;
-    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.22);
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
     text-align: center;
     animation: crScaleIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .cr-modal-card.error {
-    border-top: 5px solid #EF4444;
+    border-top: 6px solid #EF4444;
 }
 
 .cr-modal-card.success {
-    border-top: 5px solid #10B981;
+    border-top: 6px solid #10B981;
 }
 
 @keyframes crScaleIn {
@@ -784,7 +784,14 @@
     margin: 0 0 8px;
     font-size: 20px;
     font-weight: 800;
-    color: #0F172A;
+}
+
+.cr-modal-card.error h2 {
+    color: #B91C1C;
+}
+
+.cr-modal-card.success h2 {
+    color: #047857;
 }
 
 .cr-modal-card p {
@@ -805,8 +812,33 @@
     margin-bottom: 18px;
 }
 
+.cr-modal-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.cr-modal-print-btn {
+    flex: 1;
+    height: 44px;
+    border-radius: 12px;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #0F172A;
+    font-size: 14px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.cr-modal-print-btn:hover {
+    background: #F1F5F9;
+}
+
 .cr-modal-btn {
-    width: 100%;
+    flex: 1;
     height: 44px;
     border-radius: 12px;
     border: none;
@@ -824,7 +856,9 @@
     background: #10B981;
 }
 
-/* Printable Official Receipt Canvas Preview */
+/* ===================================================
+   Official Printable Receipt Sheet (Navy & Gold Design)
+   =================================================== */
 .cr-preview-wrapper {
     margin-top: 28px;
 }
@@ -859,168 +893,377 @@
 .official-receipt-sheet {
     background: #FFFFFF;
     width: 100%;
-    max-width: 720px;
-    padding: 36px 40px;
-    border-radius: 14px;
+    max-width: 740px;
+    padding: 22px 26px;
+    border-radius: 10px;
     box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
-    border: 1.5px solid #000000;
+    border: 2px solid #0F3460;
     position: relative;
     box-sizing: border-box;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
 }
 
-.receipt-header {
-    text-align: center;
-    border-bottom: 2px solid #000;
-    padding-bottom: 12px;
-    margin-bottom: 16px;
+.rc-corner {
+    position: absolute;
+    top: 6px;
+    font-size: 11px;
+    color: #C89B3C;
+    line-height: 1;
 }
 
-.school-trust-name {
-    font-size: 13px;
-    font-weight: 700;
-    color: #333;
+.rc-corner-tl {
+    left: 8px;
 }
 
-.school-main-title {
-    font-size: 24px;
-    font-weight: 900;
-    color: #000;
-    margin: 4px 0 2px 0;
-    letter-spacing: 0.02em;
+.rc-corner-tr {
+    right: 8px;
 }
 
-.school-sub-title {
-    font-size: 17px;
-    font-weight: 800;
-    color: #111;
-    margin: 0 0 4px 0;
-    letter-spacing: 0.05em;
-}
-
-.school-address {
-    font-size: 12px;
-    font-weight: 600;
-    color: #444;
-}
-
-.receipt-badge-title {
-    display: inline-block;
-    background: #000;
-    color: #FFF;
-    font-size: 13px;
-    font-weight: 800;
-    padding: 3px 16px;
-    border-radius: 4px;
-    margin-top: 8px;
-    letter-spacing: 0.05em;
-}
-
-.receipt-meta-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-    margin-bottom: 12px;
-    font-weight: 600;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.student-detail-row,
-.class-detail-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13.5px;
-    margin-bottom: 10px;
+.rc-header {
+    display: grid;
+    grid-template-columns: 76px 1fr 76px;
+    align-items: center;
     gap: 12px;
-    flex-wrap: wrap;
+    padding-bottom: 10px;
 }
 
-.field-group.full-width {
-    width: 100%;
+.rc-logo-col {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
+    justify-content: center;
 }
 
-.handwritten-val {
-    border-bottom: 1.5px dashed #00008B;
-    padding: 0 8px;
-    font-weight: 700;
-    color: #00008B;
-    font-style: italic;
-    flex: 1;
+.rc-school-logo {
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1.5px solid #C89B3C;
 }
 
-.handwritten-val.bold {
-    font-weight: 800;
+.rc-title-col {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
 }
 
-.physical-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 16px 0;
-    border: 1.5px solid #000;
+.rc-trust-line {
+    font-size: 11px;
+    font-weight: 600;
+    color: #334155;
 }
 
-.physical-table th,
-.physical-table td {
-    border: 1px solid #000;
-    padding: 8px 10px;
-    font-size: 13px;
-}
-
-.physical-table thead tr {
-    background: #F2F2F2;
-    font-weight: 800;
-}
-
-.amount-cell {
-    text-align: right;
-    font-weight: 800;
-    color: #00008B;
-}
-
-.total-label {
-    text-align: right;
-    background: #F9F9F9;
-}
-
-.total-amount-val {
-    text-align: right;
+.rc-school-name-kn {
+    margin: 0;
     font-size: 18px;
     font-weight: 900;
-    color: #00008B;
-    background: #FFFBEB;
+    color: #0F3460;
+    line-height: 1.15;
 }
 
-.words-section {
+.rc-school-name-en {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+    color: #0F3460;
+    letter-spacing: 0.04em;
+    line-height: 1.15;
+}
+
+.rc-gold-pill {
+    display: inline-block;
+    background: #D4A23E;
+    color: #0F172A;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    padding: 2px 14px;
+    border-radius: 999px;
+    margin-top: 2px;
+}
+
+.rc-navy-pill {
+    display: inline-block;
+    background: #0F3460;
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 3px 16px;
+    border-radius: 999px;
+    margin-top: 3px;
+}
+
+.rc-emblem-col {
     display: flex;
-    align-items: flex-end;
-    font-size: 13px;
-    margin: 14px 0 28px 0;
+    justify-content: center;
 }
 
-.handwritten-words {
+.rc-year-crest {
+    width: 66px;
+    height: 66px;
+    border-radius: 10px;
+    border: 1.5px solid #CBD5E1;
+    background: #F8FAFC;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 4px;
+}
+
+.rc-crest-label {
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #64748B;
+}
+
+.rc-crest-val {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #0F3460;
+    margin-top: 2px;
+}
+
+.rc-divider-rule {
+    height: 2px;
+    background: #0F3460;
+    margin-bottom: 12px;
+}
+
+/* Rounded Student Info Box */
+.rc-info-box {
+    background: #F8FAFC;
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.rc-info-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.rc-info-cell {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12px;
+}
+
+.rc-info-cell.grow {
     flex: 1;
-    border-bottom: 1.5px dashed #00008B;
-    padding: 0 8px;
+    min-width: 240px;
+}
+
+.rc-info-cell.right {
+    margin-left: auto;
+}
+
+.rc-info-lbl {
+    font-weight: 700;
+    color: #334155;
+    white-space: nowrap;
+}
+
+.rc-info-val {
+    color: #0F3460;
+    font-weight: 700;
+    border-bottom: 1px dotted #94A3B8;
+    padding: 0 6px;
+    min-width: 48px;
+}
+
+.rc-info-val.bold {
+    font-weight: 800;
+}
+
+/* Navy Table */
+.rc-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+    border: 1.5px solid #0F3460;
+}
+
+.rc-table thead th {
+    background: #0F3460;
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 8px;
+    border: 1px solid #1E4976;
+    text-align: center;
+}
+
+.rc-table tbody tr:nth-child(even) {
+    background: #F4F7FB;
+}
+
+.rc-table tbody td {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    border: 1px solid #CBD5E1;
+    color: #0F172A;
+    line-height: 1.25;
+}
+
+.rc-td-center {
+    text-align: center;
+    font-weight: 700;
+    color: #334155;
+}
+
+.rc-td-label {
+    font-weight: 600;
+}
+
+.rc-kn-inline {
+    font-size: 10.5px;
+    color: #475569;
+    font-weight: 500;
+}
+
+.rc-td-num {
+    text-align: right;
+    font-weight: 700;
+    color: #0F3460;
+    font-variant-numeric: tabular-nums;
+}
+
+.rc-empty-row {
+    padding: 16px 8px !important;
+    color: #94A3B8 !important;
+    font-style: italic;
+}
+
+.rc-table tfoot td {
+    background: #FEF9E7;
+    border-top: 1.5px solid #C89B3C;
+    border-bottom: 1.5px solid #0F3460;
+    padding: 6px 8px;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #0F3460;
+}
+
+.rc-total-label {
+    text-align: right;
+    letter-spacing: 0.03em;
+}
+
+.rc-total-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    border-left: 1px solid #CBD5E1;
+}
+
+/* Rupees in Words Row */
+.rc-words-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.rc-words-pill {
+    background: #0F3460;
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 12px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+.rc-words-val {
+    flex: 1;
+    border-bottom: 1px dotted #94A3B8;
+    font-size: 12px;
     font-weight: 700;
     font-style: italic;
-    color: #00008B;
+    color: #0F3460;
+    padding: 2px 6px;
 }
 
-.signature-line-area {
+/* Footer Signatures */
+.rc-footer-signatures {
     display: flex;
-    justify-content: flex-end;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 18px;
+    padding-top: 4px;
 }
 
-.sign-box {
+.rc-parent-sign-box {
+    border: 1px solid #94A3B8;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.rc-seal-circle {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    border: 1.5px dashed #4338CA;
+    color: #4338CA;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     text-align: center;
-    width: 180px;
+    font-weight: 800;
+    opacity: 0.72;
 }
 
-.sign-dashed {
-    border-top: 1px solid #000;
+.rc-seal-circle span {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+}
+
+.rc-seal-circle small {
+    font-size: 6.5px;
+    margin-top: 1px;
+}
+
+.rc-auth-sign {
+    text-align: center;
+    width: 190px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.rc-sign-line {
+    width: 100%;
+    border-top: 1.5px solid #0F3460;
     margin-bottom: 4px;
+}
+
+.rc-auth-sign strong {
+    font-size: 11.5px;
+    color: #0F3460;
+}
+
+.rc-auth-sign span {
+    font-size: 9.5px;
+    color: #475569;
 }
 
 /* Responsive */
@@ -1041,6 +1284,14 @@
     .cr-amount-box {
         width: 112px;
     }
+    .rc-header {
+        grid-template-columns: 54px 1fr 54px;
+    }
+    .rc-school-logo,
+    .rc-year-crest {
+        width: 50px;
+        height: 50px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1052,26 +1303,59 @@
     }
 }
 
-/* PRINT MEDIA */
+/* ===================================================
+   PRINT MEDIA (Single A4 Page, Zero Sidebar)
+   =================================================== */
 @media print {
+    @page {
+        size: A4 portrait;
+        margin: 8mm;
+    }
+
     body {
         background: #FFFFFF !important;
         padding: 0 !important;
         margin: 0 !important;
     }
-    .no-print {
+
+    .no-print,
+    .sidebar {
         display: none !important;
     }
+
+    .dashboard-layout {
+        display: block !important;
+        background: #FFFFFF !important;
+    }
+
+    .dashboard-main {
+        margin-left: 0 !important;
+        padding: 0 !important;
+        min-height: auto !important;
+    }
+
+    .dashboard-content {
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
     .create-receipt-page,
-    .cr-preview-wrapper {
+    .cr-preview-wrapper,
+    .receipt-preview-area {
         padding: 0 !important;
         margin: 0 !important;
         background: #FFFFFF !important;
+        min-height: auto !important;
+        display: block !important;
     }
+
     .official-receipt-sheet {
         box-shadow: none !important;
-        border: 2px solid #000000 !important;
-        border-radius: 0 !important;
         max-width: 100% !important;
+        width: 100% !important;
+        margin: 0 auto !important;
+        padding: 16px 20px !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
     }
 }

@@ -58,11 +58,11 @@ const ANCILLARY_OPTIONS = [
 type AncillaryKey = (typeof ANCILLARY_OPTIONS)[number]['key'];
 
 const initialItemSelectionState: Record<AncillaryKey, ItemRowState> = {
-    uniform: { selected: true, amount: 0 },
-    books: { selected: true, amount: 0 },
-    van: { selected: true, amount: 0 },
-    tie_belt: { selected: true, amount: 0 },
-    shoes: { selected: true, amount: 0 }
+    uniform: { selected: false, amount: 0 },
+    books: { selected: false, amount: 0 },
+    van: { selected: false, amount: 0 },
+    tie_belt: { selected: false, amount: 0 },
+    shoes: { selected: false, amount: 0 }
 };
 
 const emptyItemBalances: Record<AncillaryKey, ItemBalance> = {
@@ -73,6 +73,15 @@ const emptyItemBalances: Record<AncillaryKey, ItemBalance> = {
     shoes: { assigned: 0, paid: 0, due: 0 }
 };
 
+const formatDisplayDate = (isoDate: string): string => {
+    if (!isoDate) return '';
+    const parts = isoDate.split('-');
+    if (parts.length === 3) {
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return isoDate;
+};
+
 export function CreateReceiptPage() {
     const navigate = useNavigate();
     const [saving, setSaving] = useState(false);
@@ -80,7 +89,7 @@ export function CreateReceiptPage() {
     // Receipt Type: 'academic' vs 'item'
     const [receiptType, setReceiptType] = useState<'academic' | 'item'>('academic');
 
-    // Sequence numbers for both modes (for top switcher cards + active badge)
+    // Sequence numbers for both modes
     const [academicSeq, setAcademicSeq] = useState('0001');
     const [itemSeq, setItemSeq] = useState('1');
     const [receiptNumber, setReceiptNumber] = useState('0001');
@@ -138,7 +147,7 @@ export function CreateReceiptPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState<any[]>([]);
 
-    // Apple-Style Status Alert Modal
+    // Apple-Style Status Alert Modal (Green on success, Red on error)
     const [alertModal, setAlertModal] = useState<{
         isOpen: boolean;
         type: 'error' | 'success';
@@ -163,9 +172,9 @@ export function CreateReceiptPage() {
 
     useEffect(() => {
         if (studentInfo.id && studentInfo.academic_year_id) {
-            fetchStudentBalances(studentInfo.id, studentInfo.academic_year_id);
+            fetchStudentBalances(studentInfo.id, studentInfo.academic_year_id, false);
         }
-    }, [receiptType, studentInfo.id, studentInfo.academic_year_id]);
+    }, [receiptType]);
 
     const fetchReceiptNumbers = async () => {
         try {
@@ -221,7 +230,11 @@ export function CreateReceiptPage() {
         setSearchResults(data || []);
     };
 
-    const fetchStudentBalances = async (studentId: string, academicYearId: string) => {
+    const fetchStudentBalances = async (
+        studentId: string,
+        academicYearId: string,
+        autoSelectPendingItems: boolean = true
+    ) => {
         try {
             const [acadFeeRes, itemFeeRes] = await Promise.all([
                 supabase
@@ -265,6 +278,33 @@ export function CreateReceiptPage() {
                 }
             });
             setItemBalances(nextBalances);
+
+            // Auto-select items with remaining due and prefill their due amount
+            if (autoSelectPendingItems) {
+                const autoRows: Record<AncillaryKey, ItemRowState> = {
+                    uniform: {
+                        selected: nextBalances.uniform.due > 0,
+                        amount: nextBalances.uniform.due > 0 ? nextBalances.uniform.due : 0
+                    },
+                    books: {
+                        selected: nextBalances.books.due > 0,
+                        amount: nextBalances.books.due > 0 ? nextBalances.books.due : 0
+                    },
+                    van: {
+                        selected: nextBalances.van.due > 0,
+                        amount: nextBalances.van.due > 0 ? nextBalances.van.due : 0
+                    },
+                    tie_belt: {
+                        selected: nextBalances.tie_belt.due > 0,
+                        amount: nextBalances.tie_belt.due > 0 ? nextBalances.tie_belt.due : 0
+                    },
+                    shoes: {
+                        selected: nextBalances.shoes.due > 0,
+                        amount: nextBalances.shoes.due > 0 ? nextBalances.shoes.due : 0
+                    }
+                };
+                setItemRows(autoRows);
+            }
         } catch (err) {
             console.error('Error fetching student balance:', err);
         }
@@ -292,7 +332,7 @@ export function CreateReceiptPage() {
         setSearchQuery('');
 
         if (resolvedYearId) {
-            fetchStudentBalances(student.id, resolvedYearId);
+            fetchStudentBalances(student.id, resolvedYearId, true);
         }
     };
 
@@ -311,6 +351,7 @@ export function CreateReceiptPage() {
         }));
         setAcademicBalance({ totalAmount: 0, amountPaid: 0, amountPending: 0 });
         setItemBalances(emptyItemBalances);
+        setItemRows(initialItemSelectionState);
     };
 
     const handleStudentFieldChange = (field: keyof StudentData, value: string) => {
@@ -326,11 +367,16 @@ export function CreateReceiptPage() {
     const handleToggleItemRow = (key: AncillaryKey) => {
         setItemRows(prev => {
             const nextSelected = !prev[key].selected;
+            const dueFallback = itemBalances[key].due > 0 ? itemBalances[key].due : 0;
             return {
                 ...prev,
                 [key]: {
                     selected: nextSelected,
-                    amount: nextSelected ? prev[key].amount : 0
+                    amount: nextSelected
+                        ? prev[key].amount > 0
+                            ? prev[key].amount
+                            : dueFallback
+                        : 0
                 }
             };
         });
@@ -375,7 +421,6 @@ export function CreateReceiptPage() {
         0
     );
 
-    // Number to words converter
     const numberToWords = (num: number): string => {
         const intNum = Math.floor(num);
         if (intNum <= 0) return '';
@@ -401,6 +446,12 @@ export function CreateReceiptPage() {
             setRupeesInWords('');
         }
     }, [effectiveDisplayPaid]);
+
+    const triggerPrintDialog = () => {
+        window.setTimeout(() => {
+            window.print();
+        }, 280);
+    };
 
     const handleSaveAndPrint = async () => {
         if (!studentInfo.full_name.trim()) {
@@ -487,17 +538,17 @@ export function CreateReceiptPage() {
                 setAlertModal({
                     isOpen: true,
                     type: 'success',
-                    title: 'Receipt Created Successfully!',
+                    title: 'Academic Receipt Created Successfully!',
                     message: studentInfo.id
-                        ? `Academic Receipt #${receiptNumber} for ₹${effectiveAcademicPaid.toLocaleString('en-IN')} has been recorded and synced.`
+                        ? `Academic Receipt #${receiptNumber} for ₹${effectiveAcademicPaid.toLocaleString('en-IN')} has been saved and synced.`
                         : `Manual Academic Receipt #${receiptNumber} for ₹${effectiveAcademicPaid.toLocaleString('en-IN')} is ready to print.`,
                     details: `${studentInfo.full_name}${studentInfo.class_name ? ` (${studentInfo.class_name})` : ''}`
                 });
 
-                window.print();
+                triggerPrintDialog();
                 await fetchReceiptNumbers();
                 if (studentInfo.id && studentInfo.academic_year_id) {
-                    await fetchStudentBalances(studentInfo.id, studentInfo.academic_year_id);
+                    await fetchStudentBalances(studentInfo.id, studentInfo.academic_year_id, false);
                 }
             } catch (error: any) {
                 console.error('Error generating academic receipt:', error);
@@ -513,7 +564,7 @@ export function CreateReceiptPage() {
             return;
         }
 
-        // Ancillary Items Mode: allow 1 or multiple selected items, creating individual item receipts in DB
+        // Ancillary Items Mode
         if (selectedAncillaryEntries.length === 0) {
             setAlertModal({
                 isOpen: true,
@@ -597,20 +648,20 @@ export function CreateReceiptPage() {
                 type: 'success',
                 title:
                     selectedAncillaryEntries.length === 1
-                        ? 'Item Receipt Created!'
+                        ? 'Item Receipt Created Successfully!'
                         : `${selectedAncillaryEntries.length} Item Receipts Created!`,
                 message: studentInfo.id
-                    ? `Item Receipt ${seqLabel} totaling ₹${itemsPayingTotal.toLocaleString('en-IN')} recorded and synced.`
+                    ? `Item Receipt ${seqLabel} totaling ₹${itemsPayingTotal.toLocaleString('en-IN')} has been saved and synced.`
                     : `Manual Item Receipt ${seqLabel} totaling ₹${itemsPayingTotal.toLocaleString('en-IN')} is ready to print.`,
                 details: selectedAncillaryEntries
                     .map(opt => `${opt.label_en.split('/')[0].trim()}: ₹${itemRows[opt.key].amount.toLocaleString('en-IN')}`)
                     .join(' • ')
             });
 
-            window.print();
+            triggerPrintDialog();
             await fetchReceiptNumbers();
             if (studentInfo.id && studentInfo.academic_year_id) {
-                await fetchStudentBalances(studentInfo.id, studentInfo.academic_year_id);
+                await fetchStudentBalances(studentInfo.id, studentInfo.academic_year_id, true);
             }
         } catch (error: any) {
             console.error('Error generating item receipts:', error);
@@ -625,14 +676,18 @@ export function CreateReceiptPage() {
         }
     };
 
-    const itemBadgeTitle =
-        selectedAncillaryEntries.length === 1
-            ? `ವಿಶೇಷ ಶುಲ್ಕ ರಸೀದಿ / ITEM FEE RECEIPT (${selectedAncillaryEntries[0].label_en.split('/')[0].trim().toUpperCase()})`
-            : 'ವಿಶೇಷ ಶುಲ್ಕ ರಸೀದಿ / ANCILLARY ITEMS FEE RECEIPT';
+    const fullStudentDisplayName = studentInfo.parent_name.trim()
+        ? `${studentInfo.full_name} S/o or D/o ${studentInfo.parent_name}`
+        : studentInfo.full_name;
+
+    const printableItemRows =
+        selectedAncillaryEntries.length > 0
+            ? selectedAncillaryEntries
+            : ANCILLARY_OPTIONS.filter(opt => itemRows[opt.key].selected);
 
     return (
         <div className="create-receipt-page">
-            {/* Apple-Style Color-Coded Alert Modal */}
+            {/* Apple-Style Color-Coded Popup Modal (Green = Success, Red = Error) */}
             {alertModal.isOpen && (
                 <div
                     className="cr-modal-overlay no-print"
@@ -652,13 +707,25 @@ export function CreateReceiptPage() {
                         {alertModal.details && (
                             <div className="cr-modal-details">{alertModal.details}</div>
                         )}
-                        <button
-                            type="button"
-                            className={`cr-modal-btn ${alertModal.type}`}
-                            onClick={() => setAlertModal(prev => ({ ...prev, isOpen: false }))}
-                        >
-                            Got It
-                        </button>
+                        <div className="cr-modal-actions">
+                            {alertModal.type === 'success' && (
+                                <button
+                                    type="button"
+                                    className="cr-modal-print-btn"
+                                    onClick={() => window.print()}
+                                >
+                                    <Printer size={16} />
+                                    <span>Print Receipt</span>
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className={`cr-modal-btn ${alertModal.type}`}
+                                onClick={() => setAlertModal(prev => ({ ...prev, isOpen: false }))}
+                            >
+                                {alertModal.type === 'success' ? 'Done' : 'Got It'}
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -1050,14 +1117,21 @@ export function CreateReceiptPage() {
                                         key={opt.key}
                                         className={`cr-item-row-card ${rowState.selected ? 'checked' : ''}`}
                                     >
-                                        <div className="cr-item-row-left">
+                                        <div
+                                            className="cr-item-row-left"
+                                            onClick={() => handleToggleItemRow(opt.key)}
+                                            style={{ cursor: 'pointer', flex: 1 }}
+                                        >
                                             <button
                                                 type="button"
                                                 role="checkbox"
                                                 aria-checked={rowState.selected}
                                                 aria-label={`Select ${opt.label_en}`}
                                                 className={`cr-checkbox ${rowState.selected ? 'checked' : ''}`}
-                                                onClick={() => handleToggleItemRow(opt.key)}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleToggleItemRow(opt.key);
+                                                }}
                                             >
                                                 {rowState.selected && <Check size={13} strokeWidth={3} />}
                                             </button>
@@ -1132,148 +1206,127 @@ export function CreateReceiptPage() {
                 )}
             </section>
 
-            {/* Live Official Printable Receipt Preview (Below Studio, Full Print Target) */}
+            {/* Live Official Printable Receipt Preview (Single A4 Page Navy & Gold Design) */}
             <section className="cr-preview-wrapper">
                 <div className="cr-preview-heading no-print">
-                    <h3>Official Bilingual Receipt Preview</h3>
-                    <span>Prints cleanly when you click Submit & Print</span>
+                    <h3>Official Printable Receipt Preview</h3>
+                    <span>Formats cleanly onto a single A4 page when printed</span>
                 </div>
 
                 <div className="receipt-preview-area">
                     <div className="official-receipt-sheet" id="printable-receipt">
-                        <div className="receipt-header">
-                            <div className="school-trust-name">
-                                ಅಪ್ಪಾಜಿ ಶಿಕ್ಷಣ ಸಂಸ್ಥೆ (ರಿ.) / Appaji Education Trust (R.)
+                        <span className="rc-corner rc-corner-tl" aria-hidden="true">❖</span>
+                        <span className="rc-corner rc-corner-tr" aria-hidden="true">❖</span>
+
+                        {/* Formal Header */}
+                        <div className="rc-header">
+                            <div className="rc-logo-col">
+                                <img src="/logo.jpeg" alt="GKVS School Logo" className="rc-school-logo" />
                             </div>
-                            <h1 className="school-main-title">ಗ್ರಾಮೀಣ ಕ್ರೀಡಾ ವಸತಿ ಶಾಲೆ</h1>
-                            <h2 className="school-sub-title">GRAMEENA KRIDA VASATI SHALE</h2>
-                            <div className="school-address">
-                                ಶರಣ ಸಿರಸಗಿ, ಕಲಬುರಗಿ / Sharan Sirsagi, Kalaburagi
+
+                            <div className="rc-title-col">
+                                <div className="rc-trust-line">
+                                    ಅಪ್ಪಾಜಿ ಶಿಕ್ಷಣ ಸಂಸ್ಥೆ (ರಿ.) / Appaji Education Trust (R.)
+                                </div>
+                                <h1 className="rc-school-name-kn">ಗ್ರಾಮೀಣ ಕ್ರೀಡಾ ವಸತಿ ಶಾಲೆ</h1>
+                                <h2 className="rc-school-name-en">GRAMEENA KRIDA VASATI SHALE</h2>
+                                <div className="rc-gold-pill">SHARAN SIRASAGI, KALABURAGI</div>
+                                <div className="rc-navy-pill">
+                                    {receiptType === 'academic'
+                                        ? 'FEE RECEIPT • ಶುಲ್ಕ ರಸೀದಿ'
+                                        : 'ANCILLARY ITEMS RECEIPT • ವಿಶೇಷ ಶುಲ್ಕ ರಸೀದಿ'}
+                                </div>
                             </div>
-                            <div className="receipt-badge-title">
-                                {receiptType === 'academic'
-                                    ? 'ಶುಲ್ಕ ರಸೀದಿ / FEE RECEIPT'
-                                    : itemBadgeTitle}
+
+                            <div className="rc-emblem-col" aria-hidden="true">
+                                <div className="rc-year-crest">
+                                    <span className="rc-crest-label">SESSION</span>
+                                    <strong className="rc-crest-val">
+                                        {studentInfo.academic_year_name || '2026-27'}
+                                    </strong>
+                                </div>
                             </div>
                         </div>
 
-                        <div className="receipt-meta-row">
-                            <div>
-                                <span>ರಸೀದಿ ನಂ. / Receipt No.: </span>
-                                <span className="handwritten-val bold">{receiptNumber}</span>
+                        <div className="rc-divider-rule" />
+
+                        {/* Rounded Student Metadata Box */}
+                        <div className="rc-info-box">
+                            <div className="rc-info-row">
+                                <div className="rc-info-cell">
+                                    <span className="rc-info-lbl">Receipt No. :</span>
+                                    <span className="rc-info-val bold">#{receiptNumber}</span>
+                                </div>
+                                <div className="rc-info-cell right">
+                                    <span className="rc-info-lbl">Date :</span>
+                                    <span className="rc-info-val bold">{formatDisplayDate(receiptDate)}</span>
+                                </div>
                             </div>
-                            <div>
-                                <span>ಶೈಕ್ಷಣಿಕ ವರ್ಷ / Year: </span>
-                                <span className="handwritten-val bold">
-                                    {studentInfo.academic_year_name || '2026-2027'}
-                                </span>
+
+                            <div className="rc-info-row">
+                                <div className="rc-info-cell grow">
+                                    <span className="rc-info-lbl">Name :</span>
+                                    <span className="rc-info-val">{fullStudentDisplayName || '\u00A0'}</span>
+                                </div>
+                                <div className="rc-info-cell right">
+                                    <span className="rc-info-lbl">Roll No. :</span>
+                                    <span className="rc-info-val">{studentInfo.roll_number || '-'}</span>
+                                </div>
                             </div>
-                            <div>
-                                <span>ದಿನಾಂಕ / Date: </span>
-                                <span className="handwritten-val">{receiptDate}</span>
+
+                            <div className="rc-info-row">
+                                <div className="rc-info-cell">
+                                    <span className="rc-info-lbl">Class / Std. :</span>
+                                    <span className="rc-info-val">
+                                        {studentInfo.class_name}
+                                        {studentInfo.section ? ` (${studentInfo.section})` : ''}
+                                    </span>
+                                </div>
+                                <div className="rc-info-cell">
+                                    <span className="rc-info-lbl">Reg. No. :</span>
+                                    <span className="rc-info-val">{studentInfo.registration_number || '-'}</span>
+                                </div>
+                                <div className="rc-info-cell right">
+                                    <span className="rc-info-lbl">Mode :</span>
+                                    <span className="rc-info-val">{paymentMode}</span>
+                                </div>
                             </div>
                         </div>
 
-                        <div className="student-detail-row">
-                            <div className="field-group full-width">
-                                <span>ವಿದ್ಯಾರ್ಥಿಯ ಹೆಸರು / </span>
-                                <span className="field-label-en">Student Name:</span>
-                                <span className="handwritten-val name-val">{studentInfo.full_name}</span>
-                            </div>
-                        </div>
-
-                        <div className="student-detail-row">
-                            <div className="field-group full-width">
-                                <span>ತಂದೆಯ ಹೆಸರು / </span>
-                                <span className="field-label-en">Father Name:</span>
-                                <span className="handwritten-val name-val">{studentInfo.parent_name}</span>
-                            </div>
-                        </div>
-
-                        <div className="class-detail-row">
-                            <div>
-                                <span>ನೋಂದಣಿ ಸಂಖ್ಯೆ / </span>
-                                <span className="field-label-en">Reg. No.:</span>
-                                <span className="handwritten-val">{studentInfo.registration_number}</span>
-                            </div>
-                            <div>
-                                <span>ತರಗತಿ / </span>
-                                <span className="field-label-en">Class:</span>
-                                <span className="handwritten-val">{studentInfo.class_name}</span>
-                            </div>
-                            <div>
-                                <span>ರೋಲ್ ನಂ. / </span>
-                                <span className="field-label-en">Roll No.:</span>
-                                <span className="handwritten-val">{studentInfo.roll_number}</span>
-                            </div>
-                            <div>
-                                <span>ವಿಭಾಗ / </span>
-                                <span className="field-label-en">Sec.:</span>
-                                <span className="handwritten-val">{studentInfo.section}</span>
-                            </div>
-                        </div>
-
-                        {/* Table for Academic Fees vs Ancillary Item Fees */}
+                        {/* Navy Header Table */}
                         {receiptType === 'academic' ? (
-                            <table className="physical-table">
+                            <table className="rc-table">
                                 <thead>
                                     <tr>
-                                        <th style={{ width: '10%' }}>Sl.No.</th>
-                                        <th style={{ width: '60%', textAlign: 'left' }}>ವಿವರಗಳು/Particulars</th>
-                                        <th style={{ width: '30%' }}>ರೂ./Rs.</th>
+                                        <th rowSpan={2} style={{ width: '9%' }}>Sl. No.</th>
+                                        <th rowSpan={2} style={{ width: '67%', textAlign: 'left' }}>
+                                            Particulars of Fee / ವಿವರಗಳು
+                                        </th>
+                                        <th colSpan={2} style={{ width: '24%' }}>Amount</th>
+                                    </tr>
+                                    <tr>
+                                        <th style={{ width: '16%' }}>Rs.</th>
+                                        <th style={{ width: '8%' }}>Ps.</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {feeItems.map((item) => (
-                                        <tr key={item.id}>
-                                            <td style={{ textAlign: 'center' }}>{item.id}.</td>
-                                            <td>
-                                                <span>{item.label_kn} / </span>
-                                                <span style={{ fontSize: '12px', color: '#333' }}>
-                                                    {item.label_en}
-                                                </span>
-                                            </td>
-                                            <td className="amount-cell">
-                                                {item.amount > 0 ? `${item.amount}.00` : ''}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td colSpan={2} className="total-label">
-                                            <strong>ಒಟ್ಟು / TOTAL ({paymentMode})</strong>
-                                        </td>
-                                        <td className="total-amount-val">{effectiveAcademicPaid}.00</td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        ) : (
-                            <table className="physical-table">
-                                <thead>
-                                    <tr>
-                                        <th style={{ width: '10%' }}>Sl.No.</th>
-                                        <th style={{ width: '60%', textAlign: 'left' }}>ವಿವರಗಳು/Particulars</th>
-                                        <th style={{ width: '30%' }}>ರೂ./Rs.</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {(selectedAncillaryEntries.length > 0
-                                        ? selectedAncillaryEntries
-                                        : ANCILLARY_OPTIONS.filter(opt => itemRows[opt.key].selected)
-                                    ).map((opt, index) => {
-                                        const amt = itemRows[opt.key].amount;
+                                    {feeItems.map((item) => {
+                                        const wholeRs = Math.floor(item.amount);
+                                        const paise = Math.round((item.amount - wholeRs) * 100);
                                         return (
-                                            <tr key={opt.key}>
-                                                <td style={{ textAlign: 'center' }}>{index + 1}.</td>
-                                                <td>
-                                                    <span>{opt.label_kn} / </span>
-                                                    <span style={{ fontSize: '12px', color: '#333' }}>
-                                                        {opt.label_en}
-                                                    </span>
+                                            <tr key={item.id}>
+                                                <td className="rc-td-center">
+                                                    {String(item.id).padStart(2, '0')}.
                                                 </td>
-                                                <td className="amount-cell">
-                                                    {amt > 0 ? `${amt}.00` : ''}
+                                                <td className="rc-td-label">
+                                                    <span>{item.label_en}</span>
+                                                    <span className="rc-kn-inline"> / {item.label_kn}</span>
+                                                </td>
+                                                <td className="rc-td-num">
+                                                    {item.amount > 0 ? wholeRs.toLocaleString('en-IN') : ''}
+                                                </td>
+                                                <td className="rc-td-num">
+                                                    {item.amount > 0 ? String(paise).padStart(2, '0') : ''}
                                                 </td>
                                             </tr>
                                         );
@@ -1281,31 +1334,101 @@ export function CreateReceiptPage() {
                                 </tbody>
                                 <tfoot>
                                     <tr>
-                                        <td colSpan={2} className="total-label">
-                                            <strong>ಒಟ್ಟು / TOTAL ({paymentMode})</strong>
+                                        <td colSpan={2} className="rc-total-label">
+                                            TOTAL ({paymentMode.toUpperCase()})
                                         </td>
-                                        <td className="total-amount-val">{itemsPayingTotal}.00</td>
+                                        <td className="rc-total-num">
+                                            {Math.floor(effectiveAcademicPaid).toLocaleString('en-IN')}
+                                        </td>
+                                        <td className="rc-total-num">
+                                            {String(
+                                                Math.round((effectiveAcademicPaid - Math.floor(effectiveAcademicPaid)) * 100)
+                                            ).padStart(2, '0')}
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        ) : (
+                            <table className="rc-table">
+                                <thead>
+                                    <tr>
+                                        <th style={{ width: '9%' }}>Sl.</th>
+                                        <th style={{ width: '55%', textAlign: 'left' }}>
+                                            Item / Service Particulars
+                                        </th>
+                                        <th style={{ width: '18%', textAlign: 'right' }}>Total (₹)</th>
+                                        <th style={{ width: '18%', textAlign: 'right' }}>Paid (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {printableItemRows.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={4} className="rc-td-center rc-empty-row">
+                                                Select items above to preview particulars
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        printableItemRows.map((opt, index) => {
+                                            const paidAmt = itemRows[opt.key].amount;
+                                            const assignedAmt = itemBalances[opt.key].assigned;
+                                            const rowTotal = assignedAmt > 0 ? assignedAmt : paidAmt;
+                                            return (
+                                                <tr key={opt.key}>
+                                                    <td className="rc-td-center">
+                                                        {String(index + 1).padStart(2, '0')}.
+                                                    </td>
+                                                    <td className="rc-td-label">
+                                                        <span>{opt.label_en}</span>
+                                                        <span className="rc-kn-inline"> / {opt.label_kn}</span>
+                                                    </td>
+                                                    <td className="rc-td-num">
+                                                        {rowTotal > 0 ? `₹${rowTotal.toLocaleString('en-IN')}` : '-'}
+                                                    </td>
+                                                    <td className="rc-td-num">
+                                                        {paidAmt > 0 ? `₹${paidAmt.toLocaleString('en-IN')}` : '-'}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colSpan={3} className="rc-total-label">
+                                            TOTAL PAID NOW
+                                        </td>
+                                        <td className="rc-total-num">
+                                            ₹{itemsPayingTotal.toLocaleString('en-IN')}
+                                        </td>
                                     </tr>
                                 </tfoot>
                             </table>
                         )}
 
                         {receiptType === 'item' && itemRemarks.trim() && (
-                            <div className="words-section" style={{ marginBottom: '10px' }}>
-                                <span>ಷರಾ / Remarks: </span>
-                                <span className="handwritten-words">{itemRemarks}</span>
+                            <div className="rc-words-row">
+                                <span className="rc-words-pill">Remarks :</span>
+                                <span className="rc-words-val">{itemRemarks}</span>
                             </div>
                         )}
 
-                        <div className="words-section">
-                            <span>ರೂಪಾಯಿ (ಅಕ್ಷರಗಳಲ್ಲಿ) / Rupees in words: </span>
-                            <span className="handwritten-words">{rupeesInWords}</span>
+                        <div className="rc-words-row">
+                            <span className="rc-words-pill">Rupees in words :</span>
+                            <span className="rc-words-val">{rupeesInWords || '\u00A0'}</span>
                         </div>
 
-                        <div className="signature-line-area">
-                            <div className="sign-box">
-                                <div className="sign-dashed"></div>
-                                <span style={{ fontSize: '11px', fontWeight: 'bold' }}>ಸಹಿ / Signature</span>
+                        <div className="rc-footer-signatures">
+                            <div className="rc-parent-sign-box">Parents Signature</div>
+
+                            <div className="rc-seal-circle" aria-hidden="true">
+                                <span>GKVS</span>
+                                <small>SHARAN SIRASAGI</small>
+                            </div>
+
+                            <div className="rc-auth-sign">
+                                <div className="rc-sign-line" />
+                                <strong>Signature</strong>
+                                <span>(Principal / Authorised Signatory)</span>
                             </div>
                         </div>
                     </div>
