@@ -20,6 +20,7 @@ interface StudentData {
     id?: string;
     registration_number: string;
     full_name: string;
+    gender?: string;
     parent_name: string;
     class_name: string;
     class_id?: string;
@@ -319,6 +320,7 @@ export function CreateReceiptPage() {
             id: student.id,
             registration_number: student.registration_number || '',
             full_name: student.full_name || '',
+            gender: student.gender || '',
             parent_name: student.parent_name || '',
             class_name: cls?.class_name || '',
             class_id: cls?.id || student.class_id,
@@ -676,8 +678,9 @@ export function CreateReceiptPage() {
         }
     };
 
+    const relationPrefix = studentInfo.gender?.toLowerCase().startsWith('f') ? 'D/o' : 'S/o';
     const fullStudentDisplayName = studentInfo.parent_name.trim()
-        ? `${studentInfo.full_name} S/o or D/o ${studentInfo.parent_name}`
+        ? `${studentInfo.full_name} ${relationPrefix} ${studentInfo.parent_name}`
         : studentInfo.full_name;
 
     const printableItemRows =
@@ -929,7 +932,7 @@ export function CreateReceiptPage() {
                         </div>
 
                         <div className="cr-field">
-                            <label htmlFor="cr-father-name">Father Name (S/o or D/o)</label>
+                            <label htmlFor="cr-father-name">Father / Guardian Name</label>
                             <input
                                 id="cr-father-name"
                                 type="text"

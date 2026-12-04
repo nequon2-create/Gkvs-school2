@@ -292,7 +292,9 @@ export function Dashboard() {
 
     // Calculate dynamic target progress (e.g., target is ₹12,00,000)
     const quarterlyTarget = 1200000;
-    const targetPct = Math.min(Math.round((stats.collectedFees / quarterlyTarget) * 100), 100) || 68;
+    const targetPct = stats.collectedFees > 0
+        ? Math.min(Math.round((stats.collectedFees / quarterlyTarget) * 100), 100)
+        : 0;
 
     return (
         <div className="dashboard-page" style={{ padding: '32px', backgroundColor: '#F8F9FB', minHeight: '100vh' }}>
@@ -493,17 +495,19 @@ export function Dashboard() {
                             <span style={{ fontSize: '11px', color: '#86868B', fontWeight: '600' }}>Quarterly</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                            <div style={{ width: '96px', height: '96px', borderRadius: '50%', background: `conic-gradient(#534ab7 ${targetPct}%, #f5f5f7 0%)`, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ width: '96px', height: '96px', borderRadius: '50%', background: `conic-gradient(#534ab7 ${loading ? 0 : targetPct}%, #f5f5f7 0%)`, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                                    <span style={{ fontSize: '18px', fontWeight: '800', color: '#1D1D1F' }}>{targetPct}%</span>
+                                    <span style={{ fontSize: '18px', fontWeight: '800', color: '#1D1D1F' }}>{loading ? '—' : `${targetPct}%`}</span>
                                     <span style={{ fontSize: '8px', color: '#86868B', fontWeight: '700', textTransform: 'uppercase' }}>Target</span>
                                 </div>
                             </div>
                             <div style={{ flex: 1 }}>
                                 <p style={{ fontSize: '11px', color: '#86868B', fontWeight: '700', marginBottom: '2px' }}>Quarter Target: ₹12,00,000</p>
-                                <p style={{ fontSize: '18px', fontWeight: '800', color: '#1D1D1F' }}>₹{stats.collectedFees.toLocaleString('en-IN')}</p>
+                                <p style={{ fontSize: '18px', fontWeight: '800', color: '#1D1D1F' }}>
+                                    {loading ? 'Loading...' : `₹${stats.collectedFees.toLocaleString('en-IN')}`}
+                                </p>
                                 <div style={{ width: '100%', height: '6px', background: '#f5f5f7', borderRadius: '10px', overflow: 'hidden', marginTop: '8px' }}>
-                                    <div style={{ width: `${targetPct}%`, height: '100%', background: '#534ab7', borderRadius: '10px' }} />
+                                    <div style={{ width: `${loading ? 0 : targetPct}%`, height: '100%', background: '#534ab7', borderRadius: '10px', transition: 'width 0.3s ease' }} />
                                 </div>
                             </div>
                         </div>
@@ -670,62 +674,62 @@ function TodayAttendanceWidget({ totalStudents: _totalStudents, currentYearId }:
     };
 
     useEffect(() => {
+        if (!currentYearId) return;
+
         async function fetchTodayAttendance() {
             try {
                 setLoading(true);
                 const dbDate = getTodayIST();
 
-                // Fetch all classes
-                let classesQuery = supabase
-                    .from('classes')
-                    .select('id, class_name, section');
+                const [classesRes, studentsRes, attendanceRes] = await Promise.all([
+                    supabase
+                        .from('classes')
+                        .select('id, class_name, section')
+                        .order('numeric_value', { ascending: true }),
+                    supabase
+                        .from('students')
+                        .select('id, class_id')
+                        .eq('academic_year_id', currentYearId)
+                        .eq('is_active', true),
+                    supabase
+                        .from('student_attendance')
+                        .select('student_id, class_id, is_present')
+                        .eq('date', dbDate)
+                ]);
 
-                if (currentYearId) {
-                    classesQuery = classesQuery.eq('academic_year_id', currentYearId);
-                }
+                if (classesRes.error) throw classesRes.error;
+                if (studentsRes.error) throw studentsRes.error;
+                if (attendanceRes.error) throw attendanceRes.error;
 
-                const { data: classes, error: classesErr } = await classesQuery.order('class_name');
+                const activeStudents = studentsRes.data || [];
+                const activeStudentClassMap = new Map<string, string>();
+                activeStudents.forEach(s => {
+                    if (s.id && s.class_id) activeStudentClassMap.set(s.id, s.class_id);
+                });
 
-                if (classesErr) throw classesErr;
-
-                // Fetch students count per class
-                let studentsQuery = supabase
-                    .from('students')
-                    .select('class_id')
-                    .eq('is_active', true);
-
-                if (currentYearId) {
-                    studentsQuery = studentsQuery.eq('academic_year_id', currentYearId);
-                }
-
-                const { data: students, error: studentsErr } = await studentsQuery;
-
-                if (studentsErr) throw studentsErr;
-
-                // Fetch today's attendance records
-                const { data: attendance, error: attendanceErr } = await supabase
-                    .from('student_attendance')
-                    .select('class_id, is_present')
-                    .eq('date', dbDate);
-
-                if (attendanceErr) throw attendanceErr;
-
-                // Map database results or build premium simulated data if no records exist
-                const resolvedClasses: ClassData[] = (classes || []).map(cls => {
-                    const classStudents = (students || []).filter(s => s.class_id === cls.id);
-                    const totalCount = classStudents.length || 15; // default fallback count for styling if zero
-
-                    const classAttendance = (attendance || []).filter(a => a.class_id === cls.id);
-                    
-                    let pres = classAttendance.filter(a => a.is_present).length;
-                    let abs = classAttendance.filter(a => !a.is_present).length;
-
-                    // Fallback to high-quality simulated data if attendance isn't marked yet for today
-                    if (attendance?.length === 0) {
-                        const randomPresentPct = 0.85 + Math.random() * 0.13; // 85% to 98% present rate
-                        pres = Math.round(totalCount * randomPresentPct);
-                        abs = totalCount - pres;
+                // Deduplicate today's attendance per active student in the current academic year
+                const uniqueTodayByStudent = new Map<string, { classId: string; isPresent: boolean }>();
+                (attendanceRes.data || []).forEach((rec: any) => {
+                    const clsId = activeStudentClassMap.get(rec.student_id);
+                    if (clsId && !uniqueTodayByStudent.has(rec.student_id)) {
+                        uniqueTodayByStudent.set(rec.student_id, {
+                            classId: clsId,
+                            isPresent: Boolean(rec.is_present)
+                        });
                     }
+                });
+
+                const resolvedClasses: ClassData[] = (classesRes.data || []).map(cls => {
+                    const totalCount = activeStudents.filter(s => s.class_id === cls.id).length;
+                    let pres = 0;
+                    let abs = 0;
+
+                    uniqueTodayByStudent.forEach((entry) => {
+                        if (entry.classId === cls.id) {
+                            if (entry.isPresent) pres += 1;
+                            else abs += 1;
+                        }
+                    });
 
                     return {
                         className: cls.class_name,
@@ -751,15 +755,23 @@ function TodayAttendanceWidget({ totalStudents: _totalStudents, currentYearId }:
         }
 
         fetchTodayAttendance();
-    }, [refreshTrigger]);
+    }, [refreshTrigger, currentYearId]);
 
     // Handle speedometer needle sweep on load or data change
     useEffect(() => {
         if (loading || classList.length === 0) return;
 
         const totalMarked = totalPresent + totalAbsent;
-        const targetPresPct = totalMarked > 0 ? (totalPresent / totalMarked) * 100 : 92.4; // simulated default if zero
-        const targetAbsPct = totalMarked > 0 ? (totalAbsent / totalMarked) * 100 : 7.6;
+        const targetPresPct = totalMarked > 0 ? (totalPresent / totalMarked) * 100 : 0;
+        const targetAbsPct = totalMarked > 0 ? (totalAbsent / totalMarked) * 100 : 0;
+
+        if (totalMarked === 0) {
+            setAnimPresentPct(0);
+            setAnimAbsentPct(0);
+            setAnimPresentCount(0);
+            setAnimAbsentCount(0);
+            return;
+        }
 
         let startTimestamp: number | null = null;
         const duration = 1500; // 1.5 seconds

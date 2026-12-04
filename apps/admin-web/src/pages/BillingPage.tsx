@@ -15,6 +15,7 @@ import './BillingPage.css';
 
 export function BillingPage() {
     const navigate = useNavigate();
+    const [loadingStats, setLoadingStats] = useState(true);
     const [stats, setStats] = useState<{
         totalCollected: number;
         totalPending: number;
@@ -32,6 +33,7 @@ export function BillingPage() {
     }, []);
 
     const fetchQuickBillingMetrics = async () => {
+        setLoadingStats(true);
         try {
             const { data: currentYear } = await supabase
                 .from('academic_years')
@@ -70,6 +72,8 @@ export function BillingPage() {
             }
         } catch (err) {
             console.error('Error fetching billing quick stats:', err);
+        } finally {
+            setLoadingStats(false);
         }
     };
 
@@ -94,7 +98,9 @@ export function BillingPage() {
                 <div className="billing-metric-card">
                     <div className="billing-metric-info">
                         <span className="metric-label">Total Fees Collected</span>
-                        <span className="metric-value">₹{stats.totalCollected.toLocaleString('en-IN')}</span>
+                        <span className="metric-value">
+                            {loadingStats ? 'Loading...' : `₹${stats.totalCollected.toLocaleString('en-IN')}`}
+                        </span>
                         <span className="metric-badge green">Verified Bank & Cash</span>
                     </div>
                     <div className="billing-metric-icon green-bg">
@@ -105,7 +111,9 @@ export function BillingPage() {
                 <div className="billing-metric-card">
                     <div className="billing-metric-info">
                         <span className="metric-label">Outstanding Balance Due</span>
-                        <span className="metric-value">₹{stats.totalPending.toLocaleString('en-IN')}</span>
+                        <span className="metric-value">
+                            {loadingStats ? 'Loading...' : `₹${stats.totalPending.toLocaleString('en-IN')}`}
+                        </span>
                         <span className="metric-badge amber">Across All Classes</span>
                     </div>
                     <div className="billing-metric-icon amber-bg">
@@ -116,7 +124,7 @@ export function BillingPage() {
                 <div className="billing-metric-card">
                     <div className="billing-metric-info">
                         <span className="metric-label">Receipts Generated</span>
-                        <span className="metric-value">{stats.receiptCount}</span>
+                        <span className="metric-value">{loadingStats ? '—' : stats.receiptCount}</span>
                         <span className="metric-badge blue">Academic & 5 Items</span>
                     </div>
                     <div className="billing-metric-icon blue-bg">

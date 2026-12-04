@@ -29,12 +29,16 @@ export function SettingsPage() {
     const [absenceAlerts, setAbsenceAlerts] = useState(true);
     const [loading, setLoading] = useState(true);
 
-    // Modal States
-    const [isEditSchoolModalOpen, setIsEditSchoolModalOpen] = useState(false);
-    const [isUploadLogoModalOpen, setIsUploadLogoModalOpen] = useState(false);
-    const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
-    const [isManageCalendarOpen, setIsManageCalendarOpen] = useState(false);
+    // Exclusive Modal & Toast States
+    const [activeModal, setActiveModal] = useState<'none' | 'editSchool' | 'uploadLogo' | 'changePassword' | 'manageCalendar' | 'twoFactor' | 'backup' | 'exportConfirm' | 'logoutConfirm'>('none');
     const [exportingData, setExportingData] = useState(false);
+    const [settingsToast, setSettingsToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+    useEffect(() => {
+        if (!settingsToast) return;
+        const t = window.setTimeout(() => setSettingsToast(null), 3500);
+        return () => window.clearTimeout(t);
+    }, [settingsToast]);
 
     useEffect(() => {
         fetchUserData();
@@ -131,23 +135,22 @@ export function SettingsPage() {
     };
 
     const handleManageCalendar = () => {
-        setIsManageCalendarOpen(true);
+        setActiveModal('manageCalendar');
     };
 
-    const handleExportData = async () => {
-        try {
-            const confirmed = window.confirm('This will export all Student and Teacher records to a CSV file. Continue?');
-            if (!confirmed) return;
+    const handleExportData = () => {
+        setActiveModal('exportConfirm');
+    };
 
+    const executeExportData = async () => {
+        try {
             setExportingData(true);
 
-            // Fetch data
             const { data: students } = await supabase.from('students').select('*');
             const { data: teachers } = await supabase.from('teachers').select('*');
 
             let csvContent = "data:text/csv;charset=utf-8,";
 
-            // Add Students
             csvContent += "--- STUDENTS ---\n";
             if (students && students.length > 0) {
                 const studentHeaders = Object.keys(students[0]).join(",");
@@ -161,7 +164,6 @@ export function SettingsPage() {
             }
 
             csvContent += "\n--- TEACHERS ---\n";
-            // Add Teachers
             if (teachers && teachers.length > 0) {
                 const teacherHeaders = Object.keys(teachers[0]).join(",");
                 csvContent += teacherHeaders + "\n";
@@ -173,7 +175,6 @@ export function SettingsPage() {
                 csvContent += "No teacher records found.\n";
             }
 
-            // Trigger download
             const encodedUri = encodeURI(csvContent);
             const link = document.createElement("a");
             link.setAttribute("href", encodedUri);
@@ -182,25 +183,28 @@ export function SettingsPage() {
             link.click();
             document.body.removeChild(link);
 
+            setActiveModal('none');
+            setSettingsToast({ type: 'success', message: 'All student and teacher records exported to CSV.' });
         } catch (err: any) {
             console.error('Export error:', err);
-            alert('Failed to export data: ' + err.message);
+            setSettingsToast({ type: 'error', message: 'Failed to export data: ' + err.message });
         } finally {
             setExportingData(false);
         }
     };
 
     const handleDatabaseBackup = () => {
-        alert('Database Backups are managed automatically by Supabase Point-in-Time Recovery (PITR). \n\nTo download a full logical backup (.sql), please visit your Supabase Dashboard -> Database -> Backups.');
+        setActiveModal('backup');
     };
 
-    const handleLogout = async () => {
-        const confirmed = confirm('Are you sure you want to logout?');
-        if (confirmed) {
-            console.log('🚪 Logging out...');
-            await supabase.auth.signOut();
-            navigate('/login');
-        }
+    const handleLogout = () => {
+        setActiveModal('logoutConfirm');
+    };
+
+    const executeLogout = async () => {
+        setActiveModal('none');
+        await supabase.auth.signOut();
+        navigate('/login');
     };
 
     const toggleDarkMode = () => {
@@ -835,7 +839,7 @@ export function SettingsPage() {
                     </h2>
 
                     <button
-                        onClick={() => setIsChangePasswordOpen(true)}
+                        onClick={() => setActiveModal('changePassword')}
                         style={{
                             width: '100%',
                             padding: '18px 24px',
@@ -867,7 +871,7 @@ export function SettingsPage() {
                     </button>
 
                     <button
-                        onClick={() => alert("Supabase 2FA requires setting up Authenticator Assurance Levels (AAL). This feature directs to backend account configuration.")}
+                        onClick={() => setActiveModal('twoFactor')}
                         style={{
                             width: '100%',
                             padding: '18px 24px',
@@ -925,7 +929,7 @@ export function SettingsPage() {
                     </h2>
 
                     <button
-                        onClick={() => setIsEditSchoolModalOpen(true)}
+                        onClick={() => setActiveModal('editSchool')}
                         style={{
                             width: '100%',
                             padding: '18px 24px',
@@ -957,7 +961,7 @@ export function SettingsPage() {
                     </button>
 
                     <button
-                        onClick={() => setIsUploadLogoModalOpen(true)}
+                        onClick={() => setActiveModal('uploadLogo')}
                         style={{
                             width: '100%',
                             padding: '18px 24px',
@@ -1223,31 +1227,154 @@ export function SettingsPage() {
                 </div>
             </div>
 
-            {isEditSchoolModalOpen && (
+            {settingsToast && (
+                <div
+                    role="status"
+                    style={{
+                        position: 'fixed',
+                        top: '22px',
+                        right: '28px',
+                        zIndex: 1300,
+                        padding: '12px 18px',
+                        borderRadius: '14px',
+                        fontSize: '13.5px',
+                        fontWeight: 600,
+                        boxShadow: '0 14px 32px rgba(0,0,0,0.14)',
+                        background: settingsToast.type === 'success' ? '#ECFDF5' : '#FEF2F2',
+                        border: settingsToast.type === 'success' ? '1px solid #A7F3D0' : '1px solid #FECACA',
+                        color: settingsToast.type === 'success' ? '#065F46' : '#991B1B',
+                    }}
+                >
+                    {settingsToast.message}
+                </div>
+            )}
+
+            {activeModal === 'editSchool' && (
                 <EditSchoolModal
-                    onClose={() => setIsEditSchoolModalOpen(false)}
-                    onSuccess={() => setIsEditSchoolModalOpen(false)}
+                    onClose={() => setActiveModal('none')}
+                    onSuccess={() => {
+                        setActiveModal('none');
+                        setSettingsToast({ type: 'success', message: 'School information updated successfully.' });
+                    }}
                 />
             )}
 
-            {isUploadLogoModalOpen && (
+            {activeModal === 'uploadLogo' && (
                 <UploadLogoModal
-                    onClose={() => setIsUploadLogoModalOpen(false)}
-                    onSuccess={() => setIsUploadLogoModalOpen(false)}
+                    onClose={() => setActiveModal('none')}
+                    onSuccess={() => {
+                        setActiveModal('none');
+                        setSettingsToast({ type: 'success', message: 'School logo uploaded successfully.' });
+                    }}
                 />
             )}
 
-            {isChangePasswordOpen && (
+            {activeModal === 'changePassword' && (
                 <ChangePasswordModal
-                    onClose={() => setIsChangePasswordOpen(false)}
+                    onClose={() => setActiveModal('none')}
+                    onSuccess={() => {
+                        setActiveModal('none');
+                        setSettingsToast({ type: 'success', message: 'Password updated successfully.' });
+                    }}
                 />
             )}
 
-            {isManageCalendarOpen && (
+            {activeModal === 'manageCalendar' && (
                 <ManageCalendarModal
-                    onClose={() => setIsManageCalendarOpen(false)}
-                    onSuccess={() => setIsManageCalendarOpen(false)}
+                    onClose={() => setActiveModal('none')}
+                    onSuccess={() => {
+                        setActiveModal('none');
+                        setSettingsToast({ type: 'success', message: 'Academic calendar settings saved.' });
+                    }}
                 />
+            )}
+
+            {(activeModal === 'twoFactor' || activeModal === 'backup' || activeModal === 'exportConfirm' || activeModal === 'logoutConfirm') && (
+                <div
+                    onClick={() => setActiveModal('none')}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        background: 'rgba(15, 23, 42, 0.48)',
+                        backdropFilter: 'blur(8px)',
+                        WebkitBackdropFilter: 'blur(8px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '20px',
+                        zIndex: 1200,
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            background: '#FFFFFF',
+                            borderRadius: '20px',
+                            width: '100%',
+                            maxWidth: '440px',
+                            boxShadow: '0 24px 60px rgba(0,0,0,0.22)',
+                            border: '1px solid #E5E7EB',
+                            overflow: 'hidden',
+                        }}
+                    >
+                        <div style={{ padding: '18px 22px', borderBottom: '1px solid #E5E7EB' }}>
+                            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#1D1D1F' }}>
+                                {activeModal === 'twoFactor' && 'Two-Factor Authentication (2FA)'}
+                                {activeModal === 'backup' && 'Database Backups'}
+                                {activeModal === 'exportConfirm' && 'Export All School Data?'}
+                                {activeModal === 'logoutConfirm' && 'Confirm Logout'}
+                            </h3>
+                        </div>
+                        <div style={{ padding: '18px 22px', fontSize: '14px', color: '#475569', lineHeight: 1.55 }}>
+                            {activeModal === 'twoFactor' &&
+                                'Two-factor authentication uses Supabase Authenticator Assurance Levels (AAL2 / TOTP). Manage enrolled authenticator devices from your Supabase Auth dashboard.'}
+                            {activeModal === 'backup' &&
+                                'Database backups are managed automatically by Supabase Point-in-Time Recovery (PITR). To download a full SQL snapshot, visit Supabase Dashboard → Database → Backups.'}
+                            {activeModal === 'exportConfirm' &&
+                                'This will download a CSV file containing all student and teacher records from the directory.'}
+                            {activeModal === 'logoutConfirm' &&
+                                'Are you sure you want to sign out of the GKVS Admin Portal?'}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', padding: '14px 22px', background: '#F8FAFC', borderTop: '1px solid #E5E7EB' }}>
+                            {(activeModal === 'exportConfirm' || activeModal === 'logoutConfirm') && (
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveModal('none')}
+                                    style={{ padding: '9px 16px', borderRadius: '10px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer' }}
+                                >
+                                    Cancel
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (activeModal === 'exportConfirm') executeExportData();
+                                    else if (activeModal === 'logoutConfirm') executeLogout();
+                                    else setActiveModal('none');
+                                }}
+                                disabled={exportingData}
+                                style={{
+                                    padding: '9px 18px',
+                                    borderRadius: '10px',
+                                    border: 'none',
+                                    background: activeModal === 'logoutConfirm' ? '#DC2626' : '#0071E3',
+                                    color: '#FFFFFF',
+                                    fontSize: '13.5px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                {activeModal === 'exportConfirm'
+                                    ? exportingData
+                                        ? 'Exporting...'
+                                        : 'Download CSV'
+                                    : activeModal === 'logoutConfirm'
+                                        ? 'Sign Out'
+                                        : 'Got It'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

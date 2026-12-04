@@ -148,14 +148,33 @@ export interface StudentFee {
 export interface FeeReceipt {
     id: string;
     receipt_number: number;
+    item_receipt_number?: number | null;
+    receipt_type?: 'academic' | 'item' | string | null;
+    item_type?: string | null;
     student_id: string;
     receipt_date: string;
     academic_year_id: string;
     total_amount: number;
     amount_paid: number;
     amount_pending: number;
-    payment_mode: 'Cash' | 'UPI' | 'Card' | 'Cheque';
-    payment_status: 'Paid' | 'Partial' | 'Pending';
+    payment_mode: 'Cash' | 'UPI' | 'Card' | 'Cheque' | string;
+    payment_status: 'Paid' | 'Partial' | 'Pending' | string;
+    admission_fee?: number | null;
+    tuition_fee?: number | null;
+    betterment_fee?: number | null;
+    sports_fee?: number | null;
+    reading_room_fee?: number | null;
+    medical_fee?: number | null;
+    laboratory_fee?: number | null;
+    ave_fee?: number | null;
+    swf?: number | null;
+    tbf?: number | null;
+    examination_fee?: number | null;
+    fines?: number | null;
+    others?: number | null;
+    academic_years?: {
+        year_name: string;
+    } | null;
 }
 
 // Navigation param lists
@@ -168,7 +187,7 @@ export type RootStackParamList = {
     TeacherClassList: undefined;
     TeacherStudentList: { classId: string; className: string };
     StudentProfile: { studentId: string };
-    Receipts: { studentId: string };
+    Receipts: { studentId?: string; initialTab?: 'academic' | 'items'; itemType?: string } | undefined;
     ParentHomework: undefined;
     TeacherRatingsLeaderboard: undefined;
 };

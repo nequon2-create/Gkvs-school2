@@ -7,6 +7,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 // Lazy-load all pages so the browser only downloads the code for the page being visited
 const LoginPage = lazy(() => import('./pages/auth/LoginPage').then(m => ({ default: m.LoginPage })));
 const SignUpPage = lazy(() => import('./pages/auth/SignUpPage').then(m => ({ default: m.SignUpPage })));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage').then(m => ({ default: m.ForgotPasswordPage })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
 const AcademicYearsPage = lazy(() => import('./pages/AcademicYearsPage').then(m => ({ default: m.AcademicYearsPage })));
 const CreateProfilePage = lazy(() => import('./pages/CreateProfilePage').then(m => ({ default: m.CreateProfilePage })));
@@ -50,6 +51,40 @@ const PageLoader = () => (
   </div>
 );
 
+const NotFoundPage = () => (
+  <div style={{
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: '100vh',
+    padding: '32px',
+    background: '#F5F5F7',
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif',
+    textAlign: 'center',
+    color: '#1D1D1F'
+  }}>
+    <h1 style={{ fontSize: '48px', fontWeight: 800, margin: '0 0 8px' }}>404</h1>
+    <p style={{ fontSize: '16px', color: '#6E6E73', margin: '0 0 24px' }}>
+      The page you are looking for does not exist.
+    </p>
+    <a
+      href="/dashboard"
+      style={{
+        padding: '10px 22px',
+        borderRadius: '11px',
+        background: '#0071E3',
+        color: '#FFFFFF',
+        textDecoration: 'none',
+        fontWeight: 600,
+        fontSize: '14px'
+      }}
+    >
+      Go to Dashboard
+    </a>
+  </div>
+);
+
 function App() {
   return (
     <AuthProvider>
@@ -59,6 +94,7 @@ function App() {
             <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignUpPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
             {/* New Mobile App Routes */}
             <Route path="/mobile" element={<RoleSelectionPage />} />
@@ -105,6 +141,7 @@ function App() {
               <Route path="/promotions" element={<PromotionsPage />} />
             </Route>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
       </BrowserRouter>

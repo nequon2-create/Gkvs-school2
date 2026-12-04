@@ -25,24 +25,51 @@ export function CreateExamModal({ onClose, onSuccess }: CreateExamModalProps) {
     const [academicYears, setAcademicYears] = useState<any[]>([]);
     const [schedules, setSchedules] = useState<SubjectSchedule[]>([]);
     const [publishing, setPublishing] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
+    const [loadingMeta, setLoadingMeta] = useState(true);
 
     useEffect(() => {
         fetchData();
     }, []);
 
     const fetchData = async () => {
-        const { data: classesData } = await supabase
-            .from('classes')
-            .select('id, class_name, section')
-            .order('numeric_value', { ascending: true })
-            .order('class_name', { ascending: true });
-        setClasses(classesData || []);
+        setLoadingMeta(true);
+        setFormError(null);
+        try {
+            const [classesRes, yearsRes] = await Promise.all([
+                supabase
+                    .from('classes')
+                    .select('id, class_name, section')
+                    .order('numeric_value', { ascending: true })
+                    .order('class_name', { ascending: true }),
+                supabase
+                    .from('academic_years')
+                    .select('id, year_name, is_current')
+                    .order('year_name', { ascending: false })
+            ]);
 
-        const { data: yearsData } = await supabase
-            .from('academic_years')
-            .select('id, year_name')
-            .order('year_name', { ascending: false });
-        setAcademicYears(yearsData || []);
+            if (classesRes.error) {
+                console.error('Error fetching classes:', classesRes.error);
+            }
+            if (yearsRes.error) {
+                console.error('Error fetching academic years:', yearsRes.error);
+                setFormError('Could not load Academic Years. Please refresh and try again.');
+            }
+
+            setClasses(classesRes.data || []);
+            const loadedYears = yearsRes.data || [];
+            setAcademicYears(loadedYears);
+
+            const currentYear = loadedYears.find((y: any) => y.is_current) || loadedYears[0];
+            if (currentYear) {
+                setSelectedYear(currentYear.id);
+            }
+        } catch (err: any) {
+            console.error('Error initializing exam creator:', err);
+            setFormError(err?.message || 'Failed to load classes and academic years.');
+        } finally {
+            setLoadingMeta(false);
+        }
     };
 
     useEffect(() => {
@@ -100,14 +127,15 @@ export function CreateExamModal({ onClose, onSuccess }: CreateExamModalProps) {
     };
 
     const handlePublish = async () => {
+        setFormError(null);
         if (!examName || !examType || !selectedYear || !selectedClass) {
-            alert('Please fill all required fields (Exam Name, Type, Academic Year, and Class).');
+            setFormError('Please fill all required fields (Exam Name, Type, Academic Year, and Class).');
             return;
         }
 
         const selectedSchedules = schedules.filter((s) => s.selected && s.date);
         if (selectedSchedules.length === 0) {
-            alert('Please check at least one subject and set its date & time.');
+            setFormError('Please check at least one subject and set its date & time.');
             return;
         }
 
@@ -151,11 +179,10 @@ export function CreateExamModal({ onClose, onSuccess }: CreateExamModalProps) {
 
             if (schedulesError) throw schedulesError;
 
-            alert('✅ Exam timetable published successfully!');
             onSuccess();
         } catch (err: any) {
             console.error('Error publishing exam:', err);
-            alert('Failed to publish exam timetable: ' + (err.message || 'Unknown error'));
+            setFormError('Failed to publish exam timetable: ' + (err.message || 'Unknown error'));
         } finally {
             setPublishing(false);
         }
@@ -227,6 +254,23 @@ export function CreateExamModal({ onClose, onSuccess }: CreateExamModalProps) {
                         <X size={18} />
                     </button>
                 </div>
+
+                {formError && (
+                    <div
+                        style={{
+                            padding: '12px 16px',
+                            borderRadius: '12px',
+                            background: '#FEF2F2',
+                            border: '1px solid #FECACA',
+                            color: '#991B1B',
+                            fontSize: '13.5px',
+                            fontWeight: 600,
+                            marginBottom: '18px',
+                        }}
+                    >
+                        {formError}
+                    </div>
+                )}
 
                 {/* Basic Info Fields */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
@@ -306,10 +350,12 @@ export function CreateExamModal({ onClose, onSuccess }: CreateExamModalProps) {
                                 boxSizing: 'border-box',
                             }}
                         >
-                            <option value="">Select Academic Year</option>
+                            <option value="">
+                                {loadingMeta ? 'Loading Academic Years...' : 'Select Academic Year'}
+                            </option>
                             {academicYears.map((year) => (
                                 <option key={year.id} value={year.id}>
-                                    {year.year_name}
+                                    {year.year_name}{year.is_current ? ' (Current)' : ''}
                                 </option>
                             ))}
                         </select>

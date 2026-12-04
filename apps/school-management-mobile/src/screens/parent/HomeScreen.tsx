@@ -75,6 +75,7 @@ export default function ParentHomeScreen() {
     const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
     const [showMarksCard, setShowMarksCard] = useState(false);
     const [showFeeModal, setShowFeeModal] = useState(false);
+    const [feeModalTab, setFeeModalTab] = useState<'academic' | 'items'>('academic');
 
     // Zoom Gesture States
     const scale = useSharedValue(1);
@@ -1033,151 +1034,235 @@ export default function ParentHomeScreen() {
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>Fee Details Breakdown</Text>
+                            <Text style={styles.modalTitle}>Fees & Receipts</Text>
                             <TouchableOpacity onPress={() => setShowFeeModal(false)} style={styles.closeBtn}>
                                 <Ionicons name="close" size={24} color="#FFFFFF" />
                             </TouchableOpacity>
                         </View>
-                        <ScrollView style={{ maxHeight: '85%' }} showsVerticalScrollIndicator={false}>
+
+                        {/* Clean Two-Section Segmented Control (Academic vs Items) */}
+                        <View style={{
+                            flexDirection: 'row',
+                            backgroundColor: 'rgba(255,255,255,0.06)',
+                            padding: 4,
+                            borderRadius: 14,
+                            marginHorizontal: 20,
+                            marginBottom: 14,
+                            gap: 4
+                        }}>
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={() => setFeeModalTab('academic')}
+                                style={{
+                                    flex: 1,
+                                    paddingVertical: 10,
+                                    borderRadius: 11,
+                                    alignItems: 'center',
+                                    backgroundColor: feeModalTab === 'academic' ? '#A855F7' : 'transparent'
+                                }}
+                            >
+                                <Text style={{
+                                    color: feeModalTab === 'academic' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
+                                    fontWeight: '700',
+                                    fontSize: 13
+                                }}>
+                                    Academic Fees
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={() => setFeeModalTab('items')}
+                                style={{
+                                    flex: 1,
+                                    paddingVertical: 10,
+                                    borderRadius: 11,
+                                    alignItems: 'center',
+                                    backgroundColor: feeModalTab === 'items' ? '#10B981' : 'transparent'
+                                }}
+                            >
+                                <Text style={{
+                                    color: feeModalTab === 'items' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
+                                    fontWeight: '700',
+                                    fontSize: 13
+                                }}>
+                                    5 Items Fees
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView style={{ maxHeight: '80%' }} showsVerticalScrollIndicator={false}>
                             <View style={styles.modalScroll}>
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <Text style={styles.hwDetailTitle}>Academic Session Fees</Text>
-                                    {currentAcademicYearName ? (
-                                        <View style={{ backgroundColor: 'rgba(168, 85, 247, 0.15)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
-                                            <Text style={{ color: '#C084FC', fontSize: 12, fontWeight: '700' }}>{currentAcademicYearName}</Text>
+                                {feeModalTab === 'academic' ? (
+                                    <>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <Text style={styles.hwDetailTitle}>Academic Session Fees</Text>
+                                            {currentAcademicYearName ? (
+                                                <View style={{ backgroundColor: 'rgba(168, 85, 247, 0.15)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
+                                                    <Text style={{ color: '#C084FC', fontSize: 12, fontWeight: '700' }}>{currentAcademicYearName}</Text>
+                                                </View>
+                                            ) : null}
                                         </View>
-                                    ) : null}
-                                </View>
 
-                                {/* Previous Year Due Banner if any */}
-                                {previousYearDue > 0 && (
-                                    <View style={{
-                                        backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                                        borderWidth: 1,
-                                        borderColor: 'rgba(239, 68, 68, 0.3)',
-                                        borderRadius: 14,
-                                        padding: 12,
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 10
-                                    }}>
-                                        <Ionicons name="warning" size={20} color="#F87171" />
-                                        <View style={{ flex: 1 }}>
-                                            <Text style={{ color: '#F87171', fontWeight: '700', fontSize: 13 }}>
-                                                Previous Academic Year Due Balance
+                                        {previousYearDue > 0 && (
+                                            <View style={{
+                                                backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                                                borderWidth: 1,
+                                                borderColor: 'rgba(239, 68, 68, 0.3)',
+                                                borderRadius: 14,
+                                                padding: 12,
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                gap: 10
+                                            }}>
+                                                <Ionicons name="warning" size={20} color="#F87171" />
+                                                <View style={{ flex: 1 }}>
+                                                    <Text style={{ color: '#F87171', fontWeight: '700', fontSize: 13 }}>
+                                                        Last Academic Year Due Balance
+                                                    </Text>
+                                                    <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>
+                                                        Carryover Unpaid Dues: ₹{previousYearDue.toLocaleString('en-IN')}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                        )}
+
+                                        <View style={styles.feeBreakdownRow}>
+                                            <View style={styles.feeDetailItem}>
+                                                <View style={[styles.listIconCircle, { backgroundColor: 'rgba(96, 165, 250, 0.1)', marginRight: 12 }]}>
+                                                    <Ionicons name="cash" size={18} color="#60A5FA" />
+                                                </View>
+                                                <View>
+                                                    <Text style={styles.feeDetailLabel}>Total Academic Fee</Text>
+                                                    <Text style={styles.feeDetailValue}>₹{(feeInfo?.total_amount ?? 0).toLocaleString('en-IN')}</Text>
+                                                </View>
+                                            </View>
+                                        </View>
+
+                                        <View style={styles.feeBreakdownRow}>
+                                            <View style={styles.feeDetailItem}>
+                                                <View style={[styles.listIconCircle, { backgroundColor: 'rgba(52, 211, 153, 0.1)', marginRight: 12 }]}>
+                                                    <Ionicons name="checkmark-circle" size={18} color="#34D399" />
+                                                </View>
+                                                <View>
+                                                    <Text style={styles.feeDetailLabel}>Amount Paid</Text>
+                                                    <Text style={[styles.feeDetailValue, { color: '#34D399' }]}>₹{(feeInfo?.amount_paid ?? 0).toLocaleString('en-IN')}</Text>
+                                                </View>
+                                            </View>
+                                        </View>
+
+                                        <View style={styles.feeBreakdownRow}>
+                                            <View style={styles.feeDetailItem}>
+                                                <View style={[styles.listIconCircle, { backgroundColor: pendingAmount > 0 ? 'rgba(251, 191, 36, 0.1)' : 'rgba(52, 211, 153, 0.1)', marginRight: 12 }]}>
+                                                    <Ionicons name="alert-circle" size={18} color={pendingAmount > 0 ? '#FBBF24' : '#34D399'} />
+                                                </View>
+                                                <View>
+                                                    <Text style={styles.feeDetailLabel}>Current Year Pending</Text>
+                                                    <Text style={[styles.feeDetailValue, { color: pendingAmount > 0 ? '#FBBF24' : '#34D399' }]}>₹{pendingAmount.toLocaleString('en-IN')}</Text>
+                                                </View>
+                                            </View>
+                                        </View>
+
+                                        <TouchableOpacity
+                                            style={{
+                                                marginTop: 12,
+                                                backgroundColor: '#A855F7',
+                                                paddingVertical: 14,
+                                                alignItems: 'center',
+                                                borderRadius: 14
+                                            }}
+                                            activeOpacity={0.8}
+                                            onPress={() => {
+                                                setShowFeeModal(false);
+                                                navigation.navigate('Receipts', { initialTab: 'academic' });
+                                            }}
+                                        >
+                                            <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>
+                                                View Academic Receipts
                                             </Text>
-                                            <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>
-                                                Carryover Unpaid Dues: ₹{previousYearDue.toLocaleString('en-IN')}
-                                            </Text>
+                                        </TouchableOpacity>
+                                    </>
+                                ) : (
+                                    <>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <Text style={styles.hwDetailTitle}>5 Ancillary Items Fees</Text>
+                                            {currentAcademicYearName ? (
+                                                <View style={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
+                                                    <Text style={{ color: '#34D399', fontSize: 12, fontWeight: '700' }}>{currentAcademicYearName}</Text>
+                                                </View>
+                                            ) : null}
                                         </View>
-                                    </View>
-                                )}
-                                
-                                <View style={styles.feeBreakdownRow}>
-                                    <View style={styles.feeDetailItem}>
-                                        <View style={[styles.listIconCircle, { backgroundColor: 'rgba(96, 165, 250, 0.1)', marginRight: 12 }]}>
-                                            <Ionicons name="cash" size={18} color="#60A5FA" />
-                                        </View>
-                                        <View>
-                                            <Text style={styles.feeDetailLabel}>Total Academic Fee</Text>
-                                            <Text style={styles.feeDetailValue}>₹{(feeInfo?.total_amount ?? 0).toLocaleString('en-IN')}</Text>
-                                        </View>
-                                    </View>
-                                </View>
 
-                                <View style={styles.feeBreakdownRow}>
-                                    <View style={styles.feeDetailItem}>
-                                        <View style={[styles.listIconCircle, { backgroundColor: 'rgba(52, 211, 153, 0.1)', marginRight: 12 }]}>
-                                            <Ionicons name="checkmark-circle" size={18} color="#34D399" />
-                                        </View>
-                                        <View>
-                                            <Text style={styles.feeDetailLabel}>Amount Paid</Text>
-                                            <Text style={[styles.feeDetailValue, { color: '#34D399' }]}>₹{(feeInfo?.amount_paid ?? 0).toLocaleString('en-IN')}</Text>
-                                        </View>
-                                    </View>
-                                </View>
-
-                                <View style={styles.feeBreakdownRow}>
-                                    <View style={styles.feeDetailItem}>
-                                        <View style={[styles.listIconCircle, { backgroundColor: pendingAmount > 0 ? 'rgba(251, 191, 36, 0.1)' : 'rgba(52, 211, 153, 0.1)', marginRight: 12 }]}>
-                                            <Ionicons name="alert-circle" size={18} color={pendingAmount > 0 ? '#FBBF24' : '#34D399'} />
-                                        </View>
-                                        <View>
-                                            <Text style={styles.feeDetailLabel}>Current Year Pending</Text>
-                                            <Text style={[styles.feeDetailValue, { color: pendingAmount > 0 ? '#FBBF24' : '#34D399' }]}>₹{pendingAmount.toLocaleString('en-IN')}</Text>
-                                        </View>
-                                    </View>
-                                </View>
-
-                                {/* 5 Ancillary Items Section */}
-                                <View style={{ marginTop: 14 }}>
-                                    <Text style={{ fontSize: 16, fontWeight: '700', color: '#FFFFFF', marginBottom: 12 }}>
-                                        Ancillary Fee Items Breakdown
-                                    </Text>
-                                    {itemFeesList.length === 0 ? (
-                                        <View style={[styles.emptyCard, { paddingVertical: 14, marginBottom: 8 }]}>
-                                            <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12 }}>
-                                                No ancillary item fees published for this student.
-                                            </Text>
-                                        </View>
-                                    ) : (
-                                        <View style={{ gap: 8 }}>
-                                            {itemFeesList.map((item) => (
-                                                <TouchableOpacity
-                                                    key={item.item_type}
-                                                    activeOpacity={0.8}
-                                                    onPress={() => {
-                                                        setShowFeeModal(false);
-                                                        navigation.navigate('Receipts', { itemType: item.item_type });
-                                                    }}
-                                                    style={{
-                                                        backgroundColor: 'rgba(255, 255, 255, 0.03)',
-                                                        borderRadius: 14,
-                                                        borderWidth: 1,
-                                                        borderColor: 'rgba(255, 255, 255, 0.08)',
-                                                        padding: 12,
-                                                        flexDirection: 'row',
-                                                        justifyContent: 'space-between',
-                                                        alignItems: 'center'
-                                                    }}
-                                                >
-                                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                                                        <View style={[styles.listIconCircle, { backgroundColor: 'rgba(192, 132, 252, 0.1)' }]}>
-                                                            <Ionicons name={item.icon as any} size={18} color="#C084FC" />
+                                        {itemFeesList.length === 0 ? (
+                                            <View style={[styles.emptyCard, { paddingVertical: 18, marginBottom: 8 }]}>
+                                                <Text style={{ color: 'rgba(255,255,255,0.45)', fontSize: 13 }}>
+                                                    No ancillary item fees assigned for this student yet.
+                                                </Text>
+                                            </View>
+                                        ) : (
+                                            <View style={{ gap: 8 }}>
+                                                {itemFeesList.map((item) => (
+                                                    <TouchableOpacity
+                                                        key={item.item_type}
+                                                        activeOpacity={0.8}
+                                                        onPress={() => {
+                                                            setShowFeeModal(false);
+                                                            navigation.navigate('Receipts', { initialTab: 'items', itemType: item.item_type });
+                                                        }}
+                                                        style={{
+                                                            backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                                                            borderRadius: 14,
+                                                            borderWidth: 1,
+                                                            borderColor: 'rgba(255, 255, 255, 0.08)',
+                                                            padding: 12,
+                                                            flexDirection: 'row',
+                                                            justifyContent: 'space-between',
+                                                            alignItems: 'center'
+                                                        }}
+                                                    >
+                                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                                            <View style={[styles.listIconCircle, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+                                                                <Ionicons name={item.icon as any} size={18} color="#34D399" />
+                                                            </View>
+                                                            <View>
+                                                                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>{item.label}</Text>
+                                                                <Text style={{ color: 'rgba(255,255,255,0.45)', fontSize: 11, marginTop: 2 }}>
+                                                                    Total: ₹{item.amount_total.toLocaleString('en-IN')}
+                                                                </Text>
+                                                            </View>
                                                         </View>
-                                                        <View>
-                                                            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>{item.label}</Text>
-                                                            <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, marginTop: 2 }}>
-                                                                Total: ₹{item.amount_total.toLocaleString('en-IN')}
+                                                        <View style={{ alignItems: 'flex-end' }}>
+                                                            <Text style={{ color: item.amount_pending > 0 ? '#FBBF24' : '#34D399', fontWeight: '700', fontSize: 13 }}>
+                                                                {item.amount_pending > 0 ? `Due: ₹${item.amount_pending.toLocaleString('en-IN')}` : 'Paid'}
+                                                            </Text>
+                                                            <Text style={{ color: '#34D399', fontSize: 11, marginTop: 2 }}>
+                                                                Paid: ₹{item.amount_paid.toLocaleString('en-IN')}
                                                             </Text>
                                                         </View>
-                                                    </View>
-                                                    <View style={{ alignItems: 'flex-end' }}>
-                                                        <Text style={{ color: item.amount_pending > 0 ? '#FBBF24' : '#34D399', fontWeight: '700', fontSize: 13 }}>
-                                                            {item.amount_pending > 0 ? `Due: ₹${item.amount_pending.toLocaleString('en-IN')}` : 'Paid'}
-                                                        </Text>
-                                                        <Text style={{ color: '#34D399', fontSize: 11, marginTop: 2 }}>
-                                                            Paid: ₹{item.amount_paid.toLocaleString('en-IN')}
-                                                        </Text>
-                                                    </View>
-                                                </TouchableOpacity>
-                                            ))}
-                                        </View>
-                                    )}
-                                </View>
+                                                    </TouchableOpacity>
+                                                ))}
+                                            </View>
+                                        )}
 
-                                <View style={{ marginTop: 16, gap: 12 }}>
-                                    <TouchableOpacity
-                                        style={[styles.heroButton, { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', width: '100%', paddingVertical: 14, alignItems: 'center', borderRadius: 14 }]}
-                                        activeOpacity={0.8}
-                                        onPress={() => {
-                                            setShowFeeModal(false);
-                                            navigation.navigate('Receipts');
-                                        }}
-                                    >
-                                        <Text style={[styles.heroButtonText, { color: '#FFFFFF', fontSize: 14, fontWeight: '700' }]}>View All Receipts</Text>
-                                    </TouchableOpacity>
-                                </View>
+                                        <TouchableOpacity
+                                            style={{
+                                                marginTop: 12,
+                                                backgroundColor: '#10B981',
+                                                paddingVertical: 14,
+                                                alignItems: 'center',
+                                                borderRadius: 14
+                                            }}
+                                            activeOpacity={0.8}
+                                            onPress={() => {
+                                                setShowFeeModal(false);
+                                                navigation.navigate('Receipts', { initialTab: 'items' });
+                                            }}
+                                        >
+                                            <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>
+                                                View Item Receipts
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </>
+                                )}
                             </View>
                         </ScrollView>
                     </View>

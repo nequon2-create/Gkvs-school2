@@ -97,9 +97,9 @@ export function LoginPage() {
                         {loading ? 'Signing in...' : 'Sign In'}
                     </button>
 
-                    <a href="/forgot-password" className="forgot-password">
+                    <Link to="/forgot-password" className="forgot-password">
                         Forgot Password?
-                    </a>
+                    </Link>
 
                     <div className="auth-links">
                         <p>

@@ -1,0 +1,1226 @@
+.awards-cert-page {
+    padding: 24px 32px 48px;
+    background-color: #F5F5F7;
+    min-height: calc(100vh - 64px);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color: #1D1D1F;
+}
+
+/* Apple Toast */
+.awards-toast {
+    position: fixed;
+    top: 22px;
+    right: 28px;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 16px;
+    border-radius: 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.14);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    animation: awToastIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.awards-toast.success {
+    background: rgba(236, 253, 245, 0.96);
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+}
+
+.awards-toast.error {
+    background: rgba(254, 242, 242, 0.96);
+    border: 1px solid #FECACA;
+    color: #991B1B;
+}
+
+.awards-toast button {
+    background: none;
+    border: none;
+    color: inherit;
+    opacity: 0.65;
+    cursor: pointer;
+    padding: 2px;
+    display: flex;
+}
+
+@keyframes awToastIn {
+    from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Header */
+.awards-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+.awards-header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.awards-header-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #0071E3, #2563EB);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 16px rgba(0, 113, 227, 0.22);
+    flex-shrink: 0;
+}
+
+.awards-header-left h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: #1D1D1F;
+}
+
+.awards-header-left p {
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    color: #6E6E73;
+}
+
+.awards-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.aw-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 16px;
+    border-radius: 11px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aw-btn:active {
+    transform: scale(0.97);
+}
+
+.aw-btn.secondary {
+    background: #FFFFFF;
+    border-color: #D1D5DB;
+    color: #374151;
+}
+
+.aw-btn.secondary:hover {
+    background: #F9FAFB;
+}
+
+.aw-btn.primary {
+    background: #0071E3;
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(0, 113, 227, 0.25);
+}
+
+.aw-btn.primary:hover {
+    background: #005BB7;
+}
+
+/* 3 Template Switcher Cards */
+.awards-template-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.aw-template-pill {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 16px;
+    border-radius: 15px;
+    background: #FFFFFF;
+    border: 1.5px solid #E5E7EB;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aw-template-pill:hover {
+    border-color: #CBD5E1;
+    transform: translateY(-1px);
+}
+
+.aw-template-pill:active {
+    transform: scale(0.98);
+}
+
+.aw-template-pill.active {
+    border-color: var(--tpl-color, #0071E3);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.07);
+}
+
+.aw-tpl-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    background: #F1F5F9;
+    color: var(--tpl-color, #0071E3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.18s ease;
+}
+
+.aw-template-pill.active .aw-tpl-icon {
+    background: var(--tpl-color, #0071E3);
+    color: #FFFFFF;
+}
+
+.aw-tpl-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.aw-tpl-text strong {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1D1D1F;
+}
+
+.aw-tpl-text span {
+    font-size: 12px;
+    color: #6E6E73;
+}
+
+/* Workspace Grid */
+.awards-workspace {
+    display: grid;
+    grid-template-columns: 330px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+/* Left Controls Card */
+.awards-controls-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.section-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #6E6E73;
+    margin-bottom: 10px;
+}
+
+.aw-search-wrap {
+    position: relative;
+}
+
+.aw-search-ico {
+    position: absolute;
+    left: 12px;
+    top: 11px;
+    color: #94A3B8;
+    pointer-events: none;
+}
+
+.aw-search-wrap input {
+    width: 100%;
+    padding: 9px 32px 9px 35px;
+    border-radius: 10px;
+    border: 1px solid #CBD5E1;
+    font-size: 13.5px;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.aw-search-wrap input:focus {
+    border-color: #0071E3;
+    box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.14);
+}
+
+.aw-search-clear {
+    position: absolute;
+    right: 9px;
+    top: 9px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: #E2E8F0;
+    color: #475569;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.aw-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 13px;
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.14);
+    max-height: 240px;
+    overflow-y: auto;
+    z-index: 30;
+    padding: 5px;
+}
+
+.aw-dropdown-empty {
+    padding: 12px;
+    font-size: 12.5px;
+    color: #64748B;
+    text-align: center;
+}
+
+.aw-dropdown-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    background: transparent;
+    border-radius: 9px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.aw-dropdown-row:hover {
+    background: #F1F5F9;
+}
+
+.aw-mini-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #DBEAFE;
+    color: #1D4ED8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 12.5px;
+    flex-shrink: 0;
+}
+
+.aw-mini-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.aw-dropdown-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.aw-dropdown-meta strong {
+    font-size: 13px;
+    color: #1D1D1F;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.aw-dropdown-meta span {
+    font-size: 11px;
+    color: #64748B;
+}
+
+.aw-chev {
+    color: #94A3B8;
+}
+
+.aw-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.aw-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.aw-field.span-2 {
+    grid-column: span 2;
+}
+
+.aw-field label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748B;
+}
+
+.aw-field input,
+.aw-field textarea {
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1px solid #CBD5E1;
+    font-size: 13px;
+    font-family: inherit;
+    color: #1D1D1F;
+    outline: none;
+    box-sizing: border-box;
+    width: 100%;
+    resize: vertical;
+}
+
+.aw-field input:focus,
+.aw-field textarea:focus {
+    border-color: #0071E3;
+    box-shadow: 0 0 0 2.5px rgba(0, 113, 227, 0.14);
+}
+
+.aw-toggles {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.aw-toggle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 9px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+    cursor: pointer;
+}
+
+.aw-toggle-chip input {
+    accent-color: #0071E3;
+    cursor: pointer;
+}
+
+.awards-preview-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.preview-stage-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.stage-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1D1D1F;
+}
+
+.stage-indicator svg {
+    color: #0071E3;
+}
+
+.awards-canvas-wrap {
+    background: #E5E7EB;
+    border-radius: 20px;
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.award-sheet {
+    width: 100%;
+    max-width: 100%;
+    aspect-ratio: 297 / 210;
+    min-height: 0;
+    background: #FFFFFF;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.16);
+    box-sizing: border-box;
+    position: relative;
+}
+
+/* ========================================================= */
+/* TEMPLATE 1: STUDENT OF THE YEAR (GOLD CREST)              */
+/* ========================================================= */
+.tpl-year {
+    padding: 18px;
+    font-family: "Georgia", "Times New Roman", serif;
+    background: linear-gradient(135deg, #FFFDF7 0%, #FFFFFF 55%, #FFFBEB 100%);
+}
+
+.year-gold-border {
+    border: 3.5px solid #B45309;
+    padding: 5px;
+    height: 100%;
+    box-sizing: border-box;
+}
+
+.year-inner-border {
+    border: 1.5px solid #1E3A5F;
+    padding: 24px 36px;
+    height: 100%;
+    box-sizing: border-box;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.yr-corner {
+    position: absolute;
+    color: #B45309;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.yr-corner.tl { top: 8px; left: 10px; }
+.yr-corner.tr { top: 8px; right: 10px; }
+.yr-corner.bl { bottom: 8px; left: 10px; }
+.yr-corner.br { bottom: 8px; right: 10px; }
+
+.yr-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.yr-logo {
+    width: 66px;
+    height: 66px;
+    object-fit: contain;
+    border-radius: 10px;
+}
+
+.yr-school-info {
+    flex: 1;
+    text-align: center;
+}
+
+.yr-trust {
+    font-family: -apple-system, sans-serif;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: #B45309;
+}
+
+.yr-school-info h2 {
+    margin: 2px 0;
+    font-size: 20px;
+    font-weight: 800;
+    color: #1E3A5F;
+    letter-spacing: 0.04em;
+}
+
+.yr-school-info p {
+    margin: 0;
+    font-family: -apple-system, sans-serif;
+    font-size: 11.5px;
+    color: #475569;
+}
+
+.yr-photo-frame {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    border: 2.5px solid #B45309;
+    overflow: hidden;
+    background: #FEF3C7;
+    color: #92400E;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.yr-photo-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.yr-title-block {
+    text-align: center;
+    margin-top: 6px;
+}
+
+.yr-trophy-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 16px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #B45309, #D97706);
+    color: #FFFFFF;
+    font-family: -apple-system, sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 8px;
+}
+
+.yr-title-block h1 {
+    margin: 0;
+    font-size: clamp(22px, 2.5vw, 32px);
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: #1E3A5F;
+}
+
+.yr-presented {
+    text-align: center;
+    font-family: -apple-system, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #64748B;
+    margin: 4px 0 0;
+}
+
+.yr-recipient {
+    text-align: center;
+    font-size: clamp(24px, 2.8vw, 36px);
+    font-style: italic;
+    font-weight: 700;
+    color: #92400E;
+    border-bottom: 1.5px solid #D97706;
+    width: 78%;
+    margin: 4px auto;
+    padding-bottom: 4px;
+}
+
+.yr-class-line {
+    text-align: center;
+    font-family: -apple-system, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1E3A5F;
+}
+
+.yr-citation {
+    text-align: center;
+    max-width: 78%;
+    margin: 8px auto 0;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: #334155;
+}
+
+.yr-footer {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding-top: 12px;
+    font-family: -apple-system, sans-serif;
+}
+
+.yr-sig {
+    text-align: center;
+    min-width: 190px;
+}
+
+.yr-sig-line {
+    border-bottom: 1.5px solid #1E3A5F;
+    height: 30px;
+    margin-bottom: 5px;
+}
+
+.yr-sig strong {
+    display: block;
+    font-size: 12.5px;
+    color: #0F172A;
+}
+
+.yr-sig span {
+    font-size: 11px;
+    color: #64748B;
+}
+
+.yr-gold-seal {
+    width: 86px;
+    height: 86px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #FDE68A, #D97706);
+    color: #451A03;
+    border: 2px solid #92400E;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
+}
+
+.yr-gold-seal span {
+    font-size: 9px;
+    font-weight: 800;
+}
+
+.yr-gold-seal strong {
+    font-size: 10px;
+    margin: 2px 0;
+}
+
+.yr-gold-seal small {
+    font-size: 8.5px;
+    font-weight: 700;
+}
+
+/* ========================================================= */
+/* TEMPLATE 2: GRADUATION CERTIFICATE (ROYAL NAVY)           */
+/* ========================================================= */
+.tpl-grad {
+    padding: 18px;
+    font-family: "Georgia", "Times New Roman", serif;
+    background: #FFFFFF;
+}
+
+.grad-navy-frame {
+    border: 5px solid #1E3A5F;
+    padding: 5px;
+    height: 100%;
+    box-sizing: border-box;
+}
+
+.grad-gold-inset {
+    border: 1.5px solid #D97706;
+    padding: 24px 38px;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.grad-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.grad-logo {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+}
+
+.grad-school {
+    flex: 1;
+    text-align: center;
+}
+
+.grad-trust {
+    font-family: -apple-system, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748B;
+    letter-spacing: 0.08em;
+}
+
+.grad-school h2 {
+    margin: 2px 0;
+    font-size: 20px;
+    font-weight: 800;
+    color: #1E3A5F;
+}
+
+.grad-school p {
+    margin: 0;
+    font-family: -apple-system, sans-serif;
+    font-size: 11.5px;
+    color: #475569;
+}
+
+.grad-photo {
+    width: 72px;
+    height: 82px;
+    border: 2px solid #1E3A5F;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #EFF6FF;
+    color: #1E3A5F;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.grad-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.grad-banner-wrap {
+    text-align: center;
+}
+
+.grad-cap-icon {
+    color: #1E3A5F;
+    margin-bottom: 4px;
+}
+
+.grad-banner-wrap h1 {
+    margin: 0;
+    font-size: clamp(21px, 2.4vw, 30px);
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: #1E3A5F;
+}
+
+.grad-divider {
+    width: 140px;
+    height: 3px;
+    background: linear-gradient(90deg, #1E3A5F, #D97706);
+    margin: 8px auto 0;
+    border-radius: 99px;
+}
+
+.grad-sub-lead {
+    text-align: center;
+    font-style: italic;
+    font-size: 14px;
+    color: #475569;
+    margin: 4px 0 0;
+}
+
+.grad-student-name {
+    text-align: center;
+    font-size: clamp(24px, 2.8vw, 36px);
+    font-weight: 700;
+    color: #0F172A;
+    margin: 2px 0;
+}
+
+.grad-stage-pill {
+    align-self: center;
+    padding: 5px 18px;
+    border-radius: 999px;
+    background: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    color: #1E3A5F;
+    font-family: -apple-system, sans-serif;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.grad-body-text {
+    text-align: center;
+    max-width: 78%;
+    margin: 8px auto 0;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: #334155;
+}
+
+.grad-footer {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    font-family: -apple-system, sans-serif;
+}
+
+.grad-sig {
+    text-align: center;
+    min-width: 190px;
+}
+
+.grad-sig-rule {
+    border-bottom: 1.5px solid #1E3A5F;
+    height: 30px;
+    margin-bottom: 5px;
+}
+
+.grad-sig strong {
+    display: block;
+    font-size: 12.5px;
+    color: #0F172A;
+}
+
+.grad-sig span {
+    font-size: 11px;
+    color: #64748B;
+}
+
+.grad-ribbon-seal {
+    width: 86px;
+    height: 86px;
+    border-radius: 50%;
+    background: #1E3A5F;
+    color: #FDE68A;
+    border: 2px solid #D97706;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+}
+
+.grad-ribbon-seal strong {
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+}
+
+.grad-ribbon-seal span {
+    font-size: 8.5px;
+}
+
+/* ========================================================= */
+/* TEMPLATE 3: SCHOOL ACHIEVEMENT (MODERN CUPERTINO)         */
+/* ========================================================= */
+.tpl-achieve {
+    display: flex;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+    background: #FFFFFF;
+}
+
+.ach-side-stripe {
+    width: 16px;
+    background: linear-gradient(180deg, #0071E3 0%, #2563EB 60%, #10B981 100%);
+    flex-shrink: 0;
+}
+
+.ach-main {
+    flex: 1;
+    padding: 28px 38px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.ach-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #E5E7EB;
+}
+
+.ach-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ach-logo {
+    width: 52px;
+    height: 52px;
+    object-fit: contain;
+    border-radius: 10px;
+}
+
+.ach-brand span {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #0071E3;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.ach-brand h2 {
+    margin: 1px 0;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.ach-brand p {
+    margin: 0;
+    font-size: 11.5px;
+    color: #6E6E73;
+}
+
+.ach-meta-right {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+}
+
+.ach-session-pill {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #EFF6FF;
+    color: #0071E3;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.ach-meta-right small {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    color: #6E6E73;
+}
+
+.ach-center-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.ach-hero-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.ach-avatar {
+    width: 72px;
+    height: 72px;
+    border-radius: 18px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #0071E3, #4F46E5);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.ach-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.ach-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #059669;
+    margin-bottom: 4px;
+}
+
+.ach-hero-row h1 {
+    margin: 0;
+    font-size: clamp(20px, 2.3vw, 28px);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: #1D1D1F;
+}
+
+.ach-awarded-box {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 16px;
+    padding: 18px 22px;
+}
+
+.ach-proudly {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: #6E6E73;
+}
+
+.ach-student-name {
+    font-size: clamp(22px, 2.6vw, 32px);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: #0071E3;
+    margin: 4px 0 2px;
+}
+
+.ach-student-sub {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 12px;
+}
+
+.ach-desc {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: #475569;
+}
+
+.ach-footer {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+}
+
+.ach-sig {
+    text-align: center;
+    min-width: 185px;
+}
+
+.ach-sig-line {
+    border-bottom: 1.5px solid #1D1D1F;
+    height: 28px;
+    margin-bottom: 5px;
+}
+
+.ach-sig strong {
+    display: block;
+    font-size: 12.5px;
+    color: #1D1D1F;
+}
+
+.ach-sig span {
+    font-size: 11px;
+    color: #6E6E73;
+}
+
+.ach-blue-seal {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    border: 1.5px dashed #0071E3;
+    color: #0071E3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+}
+
+.ach-blue-seal span {
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+}
+
+/* Responsive */
+@media (max-width: 1180px) {
+    .awards-workspace {
+        grid-template-columns: 1fr;
+    }
+    .awards-template-bar {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 680px) {
+    .awards-cert-page {
+        padding: 16px 14px 36px;
+    }
+    .aw-form-grid {
+        grid-template-columns: 1fr;
+    }
+    .aw-field.span-2 {
+        grid-column: span 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Single-Page A4 Landscape Print */
+@media print {
+    @page {
+        size: A4 landscape;
+        margin: 8mm;
+    }
+
+    body {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .no-print,
+    .sidebar {
+        display: none !important;
+    }
+
+    .dashboard-layout {
+        display: block !important;
+        background: #FFFFFF !important;
+    }
+
+    .dashboard-main {
+        margin-left: 0 !important;
+        padding: 0 !important;
+        min-height: auto !important;
+    }
+
+    .dashboard-content {
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .awards-cert-page,
+    .awards-workspace,
+    .awards-preview-stage,
+    .awards-canvas-wrap {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: #FFFFFF !important;
+        overflow: visible !important;
+    }
+
+    .award-sheet {
+        max-width: 100% !important;
+        width: 100% !important;
+        height: 192mm !important;
+        min-height: 192mm !important;
+        box-shadow: none !important;
+        margin: 0 auto !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+}

@@ -12,7 +12,22 @@ import {
 } from 'recharts';
 import { MarksCard } from '../components/marks/MarksCard';
 import { ReceiptViewModal } from '../components/shared/ReceiptViewModal';
-import { FileText, ReceiptText, Eye, EyeOff, Copy, Check, ArrowLeft } from 'lucide-react';
+import {
+    FileText,
+    ReceiptText,
+    Eye,
+    EyeOff,
+    Copy,
+    Check,
+    ArrowLeft,
+    Layers,
+    Package,
+    ChevronDown,
+    ChevronUp,
+    AlertTriangle,
+    CheckCircle2
+} from 'lucide-react';
+import './StudentProfilePage.css';
 
 interface Student {
     id: string;
@@ -63,6 +78,30 @@ interface EnrollmentHistory {
     year_name: string;
 }
 
+const ANCILLARY_META = [
+    { key: 'uniform', label: 'School Dress / Uniform', icon: '👔' },
+    { key: 'books', label: 'Books Fee', icon: '📚' },
+    { key: 'van', label: 'Van / Transport Fee', icon: '🚌' },
+    { key: 'tie_belt', label: 'Tie & Belt Fee', icon: '🎗️' },
+    { key: 'shoes', label: 'Shoes Fee', icon: '👟' }
+] as const;
+
+const ACADEMIC_HEAD_LABELS: ReadonlyArray<{ key: string; label: string }> = [
+    { key: 'admission_fee', label: 'Admission / Re-Admn.' },
+    { key: 'tuition_fee', label: 'Tuition Fee' },
+    { key: 'betterment_fee', label: 'Betterment Fee' },
+    { key: 'sports_fee', label: 'Sports Fee' },
+    { key: 'reading_room_fee', label: 'Reading Room Fee' },
+    { key: 'medical_fee', label: 'Medical Fee' },
+    { key: 'laboratory_fee', label: 'Laboratory Fee' },
+    { key: 'ave_fee', label: 'AVE Fee' },
+    { key: 'swf', label: 'SWF' },
+    { key: 'tbf', label: 'TBF' },
+    { key: 'examination_fee', label: 'Examination Fee' },
+    { key: 'fines', label: 'Fines' },
+    { key: 'others', label: 'Others' }
+];
+
 export function StudentProfilePage() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
@@ -74,8 +113,12 @@ export function StudentProfilePage() {
     const [history, setHistory] = useState<EnrollmentHistory[]>([]);
     const [loading, setLoading] = useState(true);
     const [receipts, setReceipts] = useState<any[]>([]);
-    const [loadingReceipts, setLoadingReceipts] = useState(false);
-    const [feeInfo, setFeeInfo] = useState<any | null>(null);
+    const [loadingFees, setLoadingFees] = useState(false);
+    const [currentAcademicYear, setCurrentAcademicYear] = useState<{ id: string; year_name: string } | null>(null);
+    const [allStudentFees, setAllStudentFees] = useState<any[]>([]);
+    const [allItemFees, setAllItemFees] = useState<any[]>([]);
+    const [activeFeeSection, setActiveFeeSection] = useState<'academic' | 'items'>('academic');
+    const [showAcademicBreakdown, setShowAcademicBreakdown] = useState(false);
     const [selectedReceiptIdForModal, setSelectedReceiptIdForModal] = useState<string | null>(null);
     const [showStudentPassword, setShowStudentPassword] = useState(false);
     const [copiedPassword, setCopiedPassword] = useState(false);
@@ -100,8 +143,7 @@ export function StudentProfilePage() {
             fetchMarks(id);
             fetchAttendance(id);
             fetchHistory(id);
-            fetchStudentReceipts(id);
-            fetchStudentFeeInfo(id);
+            fetchStudentBillingData(id);
         }
     }, [id]);
 
@@ -133,32 +175,40 @@ export function StudentProfilePage() {
         }
     };
 
-    const fetchStudentReceipts = async (studentId: string) => {
-        setLoadingReceipts(true);
+    const fetchStudentBillingData = async (studentId: string) => {
+        setLoadingFees(true);
         try {
-            const { data } = await supabase
-                .from('fee_receipts')
-                .select('id, receipt_number, receipt_date, total_amount, amount_paid, payment_mode')
-                .eq('student_id', studentId)
-                .order('receipt_date', { ascending: false });
-            setReceipts(data || []);
-        } catch (err) {
-            console.error('Error fetching receipts:', err);
-        } finally {
-            setLoadingReceipts(false);
-        }
-    };
+            const [yearRes, studentFeesRes, itemFeesRes, receiptsRes] = await Promise.all([
+                supabase
+                    .from('academic_years')
+                    .select('id, year_name')
+                    .eq('is_current', true)
+                    .maybeSingle(),
+                supabase
+                    .from('student_fees')
+                    .select('*, academic_years(id, year_name, is_current, start_date)')
+                    .eq('student_id', studentId),
+                supabase
+                    .from('student_item_fees')
+                    .select('*, academic_years(id, year_name, is_current, start_date)')
+                    .eq('student_id', studentId),
+                supabase
+                    .from('fee_receipts')
+                    .select('*, academic_years(id, year_name, is_current)')
+                    .eq('student_id', studentId)
+                    .or('is_cancelled.is.null,is_cancelled.eq.false')
+                    .order('receipt_date', { ascending: false })
+                    .order('created_at', { ascending: false })
+            ]);
 
-    const fetchStudentFeeInfo = async (studentId: string) => {
-        try {
-            const { data } = await supabase
-                .from('student_fees')
-                .select('*')
-                .eq('student_id', studentId)
-                .maybeSingle();
-            setFeeInfo(data || null);
+            setCurrentAcademicYear(yearRes.data || null);
+            setAllStudentFees(studentFeesRes.data || []);
+            setAllItemFees(itemFeesRes.data || []);
+            setReceipts(receiptsRes.data || []);
         } catch (err) {
-            console.error('Error fetching student fee info:', err);
+            console.error('Error fetching student billing data:', err);
+        } finally {
+            setLoadingFees(false);
         }
     };
 
@@ -951,112 +1001,537 @@ export function StudentProfilePage() {
                 </div>
             </div>
 
-            {/* Billing & Fee History Card */}
-            <div style={{ padding: '0 20px', marginTop: '20px', marginBottom: '20px' }}>
-                <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#fff', marginBottom: '12px' }}>
-                    💳 Billing & Fee History
-                </h3>
-                <div style={{ background: '#fff', borderRadius: '16px', padding: '24px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
-                    
-                    {/* Fee Overview Metrics */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '24px' }}>
-                        <div style={{ background: '#F8FAFC', borderRadius: '12px', padding: '12px', textAlign: 'center', border: '1px solid #E2E8F0' }}>
-                            <div style={{ fontSize: '12px', color: '#64748B', fontWeight: '600' }}>Annual Total</div>
-                            <div style={{ fontSize: '16px', fontWeight: '800', color: '#0F172A', marginTop: '4px' }}>
-                                ₹{(feeInfo?.total_amount || 0).toLocaleString('en-IN')}
+            {/* Billing & Fee History Card (Dynamic Academic + Items Sections) */}
+            {(() => {
+                const activeYearId = currentAcademicYear?.id;
+
+                const academicReceipts = receipts.filter(
+                    (r) => !r.receipt_type || r.receipt_type === 'academic'
+                );
+                const itemReceipts = receipts.filter((r) => r.receipt_type === 'item');
+
+                const currentAcademicFeeRow =
+                    allStudentFees.find((sf) =>
+                        activeYearId ? sf.academic_year_id === activeYearId : sf.academic_years?.is_current
+                    ) || null;
+
+                const previousAcademicFeeRows = allStudentFees
+                    .filter((sf) =>
+                        activeYearId ? sf.academic_year_id !== activeYearId : !sf.academic_years?.is_current
+                    )
+                    .sort((a, b) => {
+                        const da = a.academic_years?.start_date || '';
+                        const db = b.academic_years?.start_date || '';
+                        return db.localeCompare(da);
+                    });
+
+                const previousYearDueTotal = previousAcademicFeeRows.reduce(
+                    (sum, row) => sum + Math.max(0, Number(row.amount_pending) || 0),
+                    0
+                );
+
+                const currentYearAcademicReceiptsSum = academicReceipts
+                    .filter((r) => !activeYearId || r.academic_year_id === activeYearId)
+                    .reduce((sum, r) => sum + (Number(r.amount_paid) || 0), 0);
+
+                const currentAcademicTotal = Number(currentAcademicFeeRow?.total_amount) || 0;
+                const currentAcademicPaid = currentAcademicFeeRow
+                    ? Number(currentAcademicFeeRow.amount_paid) || 0
+                    : currentYearAcademicReceiptsSum;
+                const currentAcademicPending = currentAcademicFeeRow
+                    ? Math.max(
+                          0,
+                          Number(
+                              currentAcademicFeeRow.amount_pending ??
+                                  currentAcademicTotal - currentAcademicPaid
+                          )
+                      )
+                    : 0;
+
+                const totalAcademicDueAllYears = currentAcademicPending + previousYearDueTotal;
+
+                // Ancillary Items (Current Year + Any Past Item Dues)
+                const currentItemFeeRows = allItemFees.filter((row) =>
+                    activeYearId ? row.academic_year_id === activeYearId : row.academic_years?.is_current
+                );
+                const previousItemDueTotal = allItemFees
+                    .filter((row) =>
+                        activeYearId ? row.academic_year_id !== activeYearId : !row.academic_years?.is_current
+                    )
+                    .reduce((sum, row) => sum + Math.max(0, Number(row.amount_pending) || 0), 0);
+
+                const itemBreakdown = ANCILLARY_META.map((meta) => {
+                    const row = currentItemFeeRows.find((r) => r.item_type === meta.key);
+                    const receiptsForItemSum = itemReceipts
+                        .filter(
+                            (r) =>
+                                r.item_type === meta.key &&
+                                (!activeYearId || r.academic_year_id === activeYearId)
+                        )
+                        .reduce((sum, r) => sum + (Number(r.amount_paid) || 0), 0);
+
+                    const total = Number(row?.amount_total) || 0;
+                    const paid = row ? Number(row.amount_paid) || 0 : receiptsForItemSum;
+                    const pending = row ? Math.max(0, Number(row.amount_pending ?? total - paid)) : 0;
+
+                    return {
+                        ...meta,
+                        hasRow: !!row,
+                        total,
+                        paid,
+                        pending
+                    };
+                });
+
+                const itemsTotalAssigned = itemBreakdown.reduce((sum, i) => sum + i.total, 0);
+                const itemsTotalPaid = itemBreakdown.reduce((sum, i) => sum + i.paid, 0);
+                const itemsTotalPending = itemBreakdown.reduce((sum, i) => sum + i.pending, 0) + previousItemDueTotal;
+
+                const totalCollectedAll = receipts.reduce(
+                    (sum, r) => sum + (Number(r.amount_paid) || 0),
+                    0
+                );
+                const totalPendingAll = totalAcademicDueAllYears + itemsTotalPending;
+
+                const configuredAcademicHeads = currentAcademicFeeRow
+                    ? ACADEMIC_HEAD_LABELS.filter(
+                          (h) => (Number(currentAcademicFeeRow[h.key]) || 0) > 0
+                      )
+                    : [];
+
+                return (
+                    <div style={{ padding: '0 20px', marginTop: '20px', marginBottom: '20px' }}>
+                        <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#fff', marginBottom: '12px' }}>
+                            💳 Billing & Fee History
+                        </h3>
+                        <div className="sp-fees-card">
+                            <div className="sp-fees-top">
+                                <div className="sp-overall-pills">
+                                    <span className="sp-summary-pill collected">
+                                        Total Collected: ₹{totalCollectedAll.toLocaleString('en-IN')}
+                                    </span>
+                                    <span className={`sp-summary-pill ${totalPendingAll > 0 ? 'due' : 'clear'}`}>
+                                        {totalPendingAll > 0
+                                            ? `Total Due: ₹${totalPendingAll.toLocaleString('en-IN')}`
+                                            : 'All Dues Cleared'}
+                                    </span>
+                                </div>
                             </div>
-                        </div>
-                        <div style={{ background: '#F0FDF4', borderRadius: '12px', padding: '12px', textAlign: 'center', border: '1px solid #DCFCE7' }}>
-                            <div style={{ fontSize: '12px', color: '#166534', fontWeight: '600' }}>Amount Paid</div>
-                            <div style={{ fontSize: '16px', fontWeight: '800', color: '#15803D', marginTop: '4px' }}>
-                                ₹{(feeInfo?.amount_paid || 0).toLocaleString('en-IN')}
+
+                            {/* Apple Segmented Control: Academic Fees vs 5 Ancillary Items */}
+                            <div className="sp-segmented" role="tablist" aria-label="Student Fee Categories">
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeFeeSection === 'academic'}
+                                    className={`sp-seg-btn ${activeFeeSection === 'academic' ? 'active' : ''}`}
+                                    onClick={() => setActiveFeeSection('academic')}
+                                >
+                                    <Layers size={16} />
+                                    <span>Academic Fees</span>
+                                    <span
+                                        className={`sp-seg-badge ${
+                                            totalAcademicDueAllYears > 0
+                                                ? 'due'
+                                                : currentAcademicTotal > 0 || academicReceipts.length > 0
+                                                    ? 'clear'
+                                                    : 'neutral'
+                                        }`}
+                                    >
+                                        {totalAcademicDueAllYears > 0
+                                            ? `Due ₹${totalAcademicDueAllYears.toLocaleString('en-IN')}`
+                                            : currentAcademicTotal > 0 || academicReceipts.length > 0
+                                                ? 'Cleared'
+                                                : '₹0'}
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeFeeSection === 'items'}
+                                    className={`sp-seg-btn ${activeFeeSection === 'items' ? 'active' : ''}`}
+                                    onClick={() => setActiveFeeSection('items')}
+                                >
+                                    <Package size={16} />
+                                    <span>5 Ancillary Items</span>
+                                    <span
+                                        className={`sp-seg-badge ${
+                                            itemsTotalPending > 0
+                                                ? 'due'
+                                                : itemsTotalAssigned > 0 || itemReceipts.length > 0
+                                                    ? 'clear'
+                                                    : 'neutral'
+                                        }`}
+                                    >
+                                        {itemsTotalPending > 0
+                                            ? `Due ₹${itemsTotalPending.toLocaleString('en-IN')}`
+                                            : itemsTotalAssigned > 0 || itemReceipts.length > 0
+                                                ? 'Cleared'
+                                                : '₹0'}
+                                    </span>
+                                </button>
                             </div>
-                        </div>
-                        <div style={{ background: '#FEF2F2', borderRadius: '12px', padding: '12px', textAlign: 'center', border: '1px solid #FEE2E2' }}>
-                            <div style={{ fontSize: '12px', color: '#991B1B', fontWeight: '600' }}>Pending Bal.</div>
-                            <div style={{ fontSize: '16px', fontWeight: '800', color: '#B91C1C', marginTop: '4px' }}>
-                                ₹{(feeInfo?.amount_pending ?? (feeInfo?.total_amount || 0)).toLocaleString('en-IN')}
-                            </div>
+
+                            {loadingFees ? (
+                                <div className="sp-empty-state">Loading fee records & receipts...</div>
+                            ) : activeFeeSection === 'academic' ? (
+                                <div>
+                                    {/* Last / Previous Year Due Fees */}
+                                    <div className={`sp-lastyear-box ${previousYearDueTotal > 0 ? 'has-due' : 'clear'}`}>
+                                        <div className="sp-lastyear-header">
+                                            <span className="sp-lastyear-title">
+                                                {previousYearDueTotal > 0 ? (
+                                                    <AlertTriangle size={16} />
+                                                ) : (
+                                                    <CheckCircle2 size={16} />
+                                                )}
+                                                <span>Last / Previous Academic Year Due</span>
+                                            </span>
+                                            <span className="sp-lastyear-amount">
+                                                {previousYearDueTotal > 0
+                                                    ? `₹${previousYearDueTotal.toLocaleString('en-IN')} Pending`
+                                                    : '₹0 (No Previous Due)'}
+                                            </span>
+                                        </div>
+
+                                        {previousAcademicFeeRows.length > 0 && (
+                                            <div className="sp-lastyear-rows">
+                                                {previousAcademicFeeRows.map((row) => {
+                                                    const rowTotal = Number(row.total_amount) || 0;
+                                                    const rowPaid = Number(row.amount_paid) || 0;
+                                                    const rowPending = Math.max(0, Number(row.amount_pending) || 0);
+                                                    return (
+                                                        <div key={row.id} className="sp-lastyear-row">
+                                                            <strong>
+                                                                {row.academic_years?.year_name || 'Previous Year'}
+                                                            </strong>
+                                                            <span>
+                                                                Total: <strong>₹{rowTotal.toLocaleString('en-IN')}</strong> •{' '}
+                                                                Paid: <strong style={{ color: '#15803D' }}>₹{rowPaid.toLocaleString('en-IN')}</strong> •{' '}
+                                                                Due:{' '}
+                                                                <strong style={{ color: rowPending > 0 ? '#DC2626' : '#15803D' }}>
+                                                                    ₹{rowPending.toLocaleString('en-IN')}
+                                                                </strong>
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Current Year Academic Fee */}
+                                    <div className="sp-subhead">
+                                        <h4>Current Academic Year Fee</h4>
+                                        {currentAcademicYear?.year_name && (
+                                            <span className="sp-year-chip">{currentAcademicYear.year_name}</span>
+                                        )}
+                                    </div>
+
+                                    <div className="sp-metrics-grid">
+                                        <div className="sp-metric-tile total">
+                                            <div className="sp-metric-lbl">Current Year Total</div>
+                                            <div className="sp-metric-val">
+                                                ₹{currentAcademicTotal.toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                        <div className="sp-metric-tile paid">
+                                            <div className="sp-metric-lbl">Amount Paid</div>
+                                            <div className="sp-metric-val">
+                                                ₹{currentAcademicPaid.toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                        <div
+                                            className={`sp-metric-tile pending ${
+                                                currentAcademicPending === 0 ? 'cleared' : ''
+                                            }`}
+                                        >
+                                            <div className="sp-metric-lbl">Current Year Due</div>
+                                            <div className="sp-metric-val">
+                                                ₹{currentAcademicPending.toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {configuredAcademicHeads.length > 0 && (
+                                        <div>
+                                            <button
+                                                type="button"
+                                                className="sp-breakdown-toggle"
+                                                onClick={() => setShowAcademicBreakdown((prev) => !prev)}
+                                            >
+                                                <span>
+                                                    {showAcademicBreakdown
+                                                        ? 'Hide Fee Heads Breakdown'
+                                                        : `View ${configuredAcademicHeads.length} Configured Fee Heads`}
+                                                </span>
+                                                {showAcademicBreakdown ? (
+                                                    <ChevronUp size={15} />
+                                                ) : (
+                                                    <ChevronDown size={15} />
+                                                )}
+                                            </button>
+
+                                            {showAcademicBreakdown && (
+                                                <div className="sp-breakdown-grid">
+                                                    {configuredAcademicHeads.map((head) => (
+                                                        <div key={head.key} className="sp-head-chip">
+                                                            <span>{head.label}</span>
+                                                            <strong>
+                                                                ₹
+                                                                {Number(
+                                                                    currentAcademicFeeRow[head.key]
+                                                                ).toLocaleString('en-IN')}
+                                                            </strong>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* All Academic Receipts */}
+                                    <div className="sp-subhead" style={{ marginTop: '8px' }}>
+                                        <h4>All Academic Receipts ({academicReceipts.length})</h4>
+                                    </div>
+
+                                    {academicReceipts.length === 0 ? (
+                                        <div className="sp-empty-state">
+                                            <FileText size={28} style={{ color: '#CBD5E1' }} />
+                                            <span>No academic fee receipts issued for this student yet.</span>
+                                        </div>
+                                    ) : (
+                                        <div className="sp-receipts-list">
+                                            {academicReceipts.map((receipt) => (
+                                                <div key={receipt.id} className="sp-receipt-row">
+                                                    <div>
+                                                        <div className="sp-receipt-meta">
+                                                            <span className="sp-receipt-no">
+                                                                Receipt #
+                                                                {String(receipt.receipt_number || 0).padStart(4, '0')}
+                                                            </span>
+                                                            {receipt.academic_years?.year_name && (
+                                                                <span className="sp-receipt-badge year">
+                                                                    {receipt.academic_years.year_name}
+                                                                </span>
+                                                            )}
+                                                            <span
+                                                                className={`sp-receipt-badge ${
+                                                                    receipt.payment_mode === 'Cash' ? 'cash' : 'online'
+                                                                }`}
+                                                            >
+                                                                {receipt.payment_mode}
+                                                            </span>
+                                                        </div>
+                                                        <div className="sp-receipt-sub">
+                                                            Paid:{' '}
+                                                            <strong>
+                                                                ₹{Number(receipt.amount_paid || 0).toLocaleString('en-IN')}
+                                                            </strong>{' '}
+                                                            on{' '}
+                                                            {new Date(receipt.receipt_date).toLocaleDateString('en-IN', {
+                                                                day: 'numeric',
+                                                                month: 'short',
+                                                                year: 'numeric'
+                                                            })}
+                                                        </div>
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        className="sp-view-receipt-btn"
+                                                        onClick={() => setSelectedReceiptIdForModal(receipt.id)}
+                                                    >
+                                                        <ReceiptText size={14} />
+                                                        <span>View Receipt</span>
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <div>
+                                    {previousItemDueTotal > 0 && (
+                                        <div className="sp-lastyear-box has-due">
+                                            <div className="sp-lastyear-header">
+                                                <span className="sp-lastyear-title">
+                                                    <AlertTriangle size={16} />
+                                                    <span>Previous Year Ancillary Item Due</span>
+                                                </span>
+                                                <span className="sp-lastyear-amount">
+                                                    ₹{previousItemDueTotal.toLocaleString('en-IN')} Pending
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="sp-subhead">
+                                        <h4>Ancillary Items Summary</h4>
+                                        {currentAcademicYear?.year_name && (
+                                            <span className="sp-year-chip">{currentAcademicYear.year_name}</span>
+                                        )}
+                                    </div>
+
+                                    <div className="sp-metrics-grid">
+                                        <div className="sp-metric-tile total">
+                                            <div className="sp-metric-lbl">Total Item Fees</div>
+                                            <div className="sp-metric-val">
+                                                ₹{itemsTotalAssigned.toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                        <div className="sp-metric-tile paid">
+                                            <div className="sp-metric-lbl">Items Paid</div>
+                                            <div className="sp-metric-val">
+                                                ₹{itemsTotalPaid.toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                        <div
+                                            className={`sp-metric-tile pending ${
+                                                itemsTotalPending === 0 ? 'cleared' : ''
+                                            }`}
+                                        >
+                                            <div className="sp-metric-lbl">Items Pending</div>
+                                            <div className="sp-metric-val">
+                                                ₹{itemsTotalPending.toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Per-Item Dynamic Breakdown */}
+                                    <div className="sp-subhead">
+                                        <h4>Item-Wise Status (5 Items)</h4>
+                                    </div>
+
+                                    <div className="sp-items-list">
+                                        {itemBreakdown.map((item) => (
+                                            <div key={item.key} className="sp-item-row">
+                                                <div className="sp-item-left">
+                                                    <span className="sp-item-emoji" aria-hidden="true">
+                                                        {item.icon}
+                                                    </span>
+                                                    <span className="sp-item-name">{item.label}</span>
+                                                </div>
+
+                                                <div className="sp-item-nums">
+                                                    <span>
+                                                        Total: <strong>₹{item.total.toLocaleString('en-IN')}</strong>
+                                                    </span>
+                                                    <span>
+                                                        Paid:{' '}
+                                                        <strong className="green">
+                                                            ₹{item.paid.toLocaleString('en-IN')}
+                                                        </strong>
+                                                    </span>
+                                                    <span>
+                                                        Pending:{' '}
+                                                        <strong className={item.pending > 0 ? 'red' : 'green'}>
+                                                            ₹{item.pending.toLocaleString('en-IN')}
+                                                        </strong>
+                                                    </span>
+                                                    <span
+                                                        className={`sp-status-pill ${
+                                                            !item.hasRow && item.paid === 0
+                                                                ? 'unassigned'
+                                                                : item.pending > 0
+                                                                    ? 'due'
+                                                                    : 'paid'
+                                                        }`}
+                                                    >
+                                                        {!item.hasRow && item.paid === 0
+                                                            ? 'Not Assigned'
+                                                            : item.pending > 0
+                                                                ? 'Due'
+                                                                : 'Paid'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    {/* All Item Receipts */}
+                                    <div className="sp-subhead">
+                                        <h4>All Item Receipts ({itemReceipts.length})</h4>
+                                    </div>
+
+                                    {itemReceipts.length === 0 ? (
+                                        <div className="sp-empty-state">
+                                            <Package size={28} style={{ color: '#CBD5E1' }} />
+                                            <span>No ancillary item receipts issued for this student yet.</span>
+                                        </div>
+                                    ) : (
+                                        <div className="sp-receipts-list">
+                                            {itemReceipts.map((receipt) => {
+                                                const itemMeta = ANCILLARY_META.find(
+                                                    (m) => m.key === receipt.item_type
+                                                );
+                                                const displayNo =
+                                                    receipt.item_receipt_number || receipt.receipt_number;
+                                                return (
+                                                    <div key={receipt.id} className="sp-receipt-row">
+                                                        <div>
+                                                            <div className="sp-receipt-meta">
+                                                                <span className="sp-receipt-no">
+                                                                    Item Receipt #{displayNo}
+                                                                </span>
+                                                                <span className="sp-receipt-badge item">
+                                                                    {itemMeta?.icon} {itemMeta?.label || receipt.item_type}
+                                                                </span>
+                                                                {receipt.academic_years?.year_name && (
+                                                                    <span className="sp-receipt-badge year">
+                                                                        {receipt.academic_years.year_name}
+                                                                    </span>
+                                                                )}
+                                                                <span
+                                                                    className={`sp-receipt-badge ${
+                                                                        receipt.payment_mode === 'Cash'
+                                                                            ? 'cash'
+                                                                            : 'online'
+                                                                    }`}
+                                                                >
+                                                                    {receipt.payment_mode}
+                                                                </span>
+                                                            </div>
+                                                            <div className="sp-receipt-sub">
+                                                                Paid:{' '}
+                                                                <strong>
+                                                                    ₹
+                                                                    {Number(receipt.amount_paid || 0).toLocaleString(
+                                                                        'en-IN'
+                                                                    )}
+                                                                </strong>{' '}
+                                                                on{' '}
+                                                                {new Date(receipt.receipt_date).toLocaleDateString(
+                                                                    'en-IN',
+                                                                    {
+                                                                        day: 'numeric',
+                                                                        month: 'short',
+                                                                        year: 'numeric'
+                                                                    }
+                                                                )}
+                                                            </div>
+                                                        </div>
+
+                                                        <button
+                                                            type="button"
+                                                            className="sp-view-receipt-btn"
+                                                            onClick={() => setSelectedReceiptIdForModal(receipt.id)}
+                                                        >
+                                                            <ReceiptText size={14} />
+                                                            <span>View Receipt</span>
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
-
-                    {/* Receipts Timeline Title */}
-                    <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '700', color: '#4B5563', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                        Payment Timeline
-                    </h4>
-
-                    {/* Receipts List */}
-                    {loadingReceipts ? (
-                        <div style={{ textAlign: 'center', padding: '20px', color: '#6B7280' }}>
-                            Loading payment history...
-                        </div>
-                    ) : receipts.length === 0 ? (
-                        <div style={{ textAlign: 'center', padding: '24px 0', color: '#9CA3AF', fontSize: '14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                            <FileText size={32} style={{ color: '#D1D5DB' }} />
-                            <span>No receipts registered for this student yet.</span>
-                        </div>
-                    ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                            {receipts.map((receipt) => (
-                                <div 
-                                    key={receipt.id}
-                                    style={{
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center',
-                                        border: '1px solid #E5E7EB',
-                                        padding: '12px 16px',
-                                        borderRadius: '12px',
-                                        background: '#F9FAFB'
-                                    }}
-                                >
-                                    <div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <span style={{ fontSize: '14px', fontWeight: '700', color: '#1D1D1F' }}>
-                                                Receipt #{receipt.receipt_number.toString().padStart(4, '0')}
-                                            </span>
-                                            <span style={{
-                                                padding: '2px 8px',
-                                                borderRadius: '8px',
-                                                fontSize: '11px',
-                                                fontWeight: '700',
-                                                backgroundColor: receipt.payment_mode === 'Cash' ? '#FEF3C7' : '#E0F2FE',
-                                                color: receipt.payment_mode === 'Cash' ? '#B45309' : '#0369A1'
-                                            }}>
-                                                {receipt.payment_mode}
-                                            </span>
-                                        </div>
-                                        <div style={{ fontSize: '12px', color: '#6B7280', marginTop: '4px' }}>
-                                            Paid: <strong style={{ color: '#15803D' }}>₹{receipt.amount_paid.toLocaleString('en-IN')}</strong> on {new Date(receipt.receipt_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <button
-                                            onClick={() => setSelectedReceiptIdForModal(receipt.id)}
-                                            style={{
-                                                padding: '8px 14px',
-                                                background: '#EFF6FF',
-                                                color: '#3B82F6',
-                                                border: 'none',
-                                                borderRadius: '8px',
-                                                cursor: 'pointer',
-                                                fontSize: '13px',
-                                                fontWeight: '700',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '6px',
-                                                transition: 'all 0.2s'
-                                            }}
-                                        >
-                                            <ReceiptText size={14} /> View Receipt
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            </div>
+                );
+            })()}
 
             {/* Academic History */}
             {history.length > 0 && (

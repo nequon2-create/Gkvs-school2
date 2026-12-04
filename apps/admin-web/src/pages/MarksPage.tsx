@@ -1248,23 +1248,17 @@ export function MarksPage() {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    marginBottom: '32px',
+                    marginBottom: '28px',
                 }}
             >
-                <input
-                    type="text"
-                    placeholder="🔍 Search by ID or Name..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    style={{
-                        width: '400px',
-                        height: '44px',
-                        padding: '0 16px',
-                        borderRadius: '10px',
-                        border: '1px solid rgba(0,0,0,0.1)',
-                        fontSize: '15px',
-                    }}
-                />
+                <div>
+                    <h1 style={{ fontSize: '32px', fontWeight: '700', color: '#1D1D1F', margin: 0 }}>
+                        Marks &amp; Grades
+                    </h1>
+                    <p style={{ fontSize: '14px', color: '#86868B', margin: '4px 0 0 0' }}>
+                        Browse class-wise results, filter student scorecards, or upload exam marks
+                    </p>
+                </div>
                 <button
                     onClick={() => setShowUpload(true)}
                     style={{

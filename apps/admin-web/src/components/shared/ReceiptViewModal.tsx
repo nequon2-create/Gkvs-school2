@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
-import { X, Printer } from 'lucide-react';
+import { X, Printer, Ban } from 'lucide-react';
 import './ReceiptViewModal.css';
 
 interface ReceiptViewModalProps {
@@ -11,13 +11,14 @@ interface ReceiptViewModalProps {
 interface ReceiptData {
     id: string;
     receipt_number: number;
-    item_receipt_number?: number;
-    receipt_type?: string;
-    item_type?: string;
+    item_receipt_number?: number | null;
+    receipt_type?: string | null;
+    item_type?: string | null;
     receipt_date: string;
     total_amount: number;
     amount_paid: number;
     payment_mode: string;
+    is_cancelled?: boolean | null;
     admission_fee: number;
     tuition_fee: number;
     betterment_fee: number;
@@ -39,9 +40,9 @@ interface ReceiptData {
 
 interface StudentData {
     full_name: string;
-    parent_name: string;
-    registration_number: string;
-    roll_number: string;
+    parent_name: string | null;
+    registration_number: string | null;
+    roll_number: string | null;
     classes?: {
         class_name: string;
         section: string | null;
@@ -49,19 +50,20 @@ interface StudentData {
 }
 
 const ITEM_NAME_MAP: Record<string, { kn: string; en: string }> = {
-    uniform: { kn: 'ಶಾಲಾ ಸಮವಸ್ತ್ರ ಶುಲ್ಕ', en: 'School Dress / Uniform Fee' },
+    uniform: { kn: 'ಶಾಲಾ ಸಮವಸ್ತ್ರ ಶುಲ್ಕ', en: 'School Dress / Uniform' },
     books: { kn: 'ಪುಸ್ತಕಗಳ ಶುಲ್ಕ', en: 'Books Fee' },
     van: { kn: 'ವಾಹನ / ಸಾರಿಗೆ ಶುಲ್ಕ', en: 'Van / Transport Fee' },
     tie_belt: { kn: 'ಟೈ ಮತ್ತು ಬೆಲ್ಟ್ ಶುಲ್ಕ', en: 'Tie & Belt Fee' },
-    shoes: { kn: 'ಶೂಸ್ / ಪಾದರಕ್ಷೆ ಶುಲ್ಕ', en: 'Shoes Fee' },
+    shoes: { kn: 'ಶೂಸ್ / ಪಾದರಕ್ಷೆ ಶುಲ್ಕ', en: 'Shoes Fee' }
 };
 
 function numberToWords(num: number): string {
-    if (num === 0) return 'Zero Only';
-    
+    const intNum = Math.floor(Number(num) || 0);
+    if (intNum <= 0) return 'Zero Rupees Only';
+
     const units = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
     const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-    
+
     function convert(n: number): string {
         if (n < 20) return units[n];
         if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + units[n % 10] : '');
@@ -70,9 +72,18 @@ function numberToWords(num: number): string {
         if (n < 10000000) return convert(Math.floor(n / 100000)) + ' Lakh' + (n % 100000 !== 0 ? ' ' + convert(n % 100000) : '');
         return convert(Math.floor(n / 10000000)) + ' Crore' + (n % 10000000 !== 0 ? ' ' + convert(n % 10000000) : '');
     }
-    
-    return convert(num) + ' Only';
+
+    return convert(intNum) + ' Rupees Only';
 }
+
+const formatDisplayDate = (isoDate: string): string => {
+    if (!isoDate) return '-';
+    const parts = isoDate.split('T')[0].split('-');
+    if (parts.length === 3) {
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return new Date(isoDate).toLocaleDateString('en-GB');
+};
 
 export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) {
     const [loading, setLoading] = useState(true);
@@ -88,7 +99,6 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
     const fetchReceiptDetails = async () => {
         setLoading(true);
         try {
-            // 1. Fetch receipt data with academic year
             const { data: receiptData, error: receiptErr } = await supabase
                 .from('fee_receipts')
                 .select(`
@@ -103,9 +113,8 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
             if (receiptErr) throw receiptErr;
 
             if (receiptData) {
-                setReceipt(receiptData);
+                setReceipt(receiptData as ReceiptData);
 
-                // 2. Fetch student details
                 if (receiptData.student_id) {
                     const { data: studentData, error: studentErr } = await supabase
                         .from('students')
@@ -123,7 +132,7 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
                         .single();
 
                     if (!studentErr && studentData) {
-                        setStudent(studentData as any);
+                        setStudent(studentData as unknown as StudentData);
                     }
                 }
             }
@@ -142,8 +151,8 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
         return (
             <div className="receipt-modal-overlay no-print">
                 <div className="receipt-modal-box loading-box">
-                    <p>Loading receipt details...</p>
-                    <button className="close-preview-btn-loading" onClick={onClose}>Close</button>
+                    <p>Loading official receipt...</p>
+                    <button type="button" className="close-preview-btn-loading" onClick={onClose}>Close</button>
                 </div>
             </div>
         );
@@ -154,13 +163,14 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
             <div className="receipt-modal-overlay no-print">
                 <div className="receipt-modal-box loading-box">
                     <p className="text-red">Error: Receipt not found.</p>
-                    <button className="close-preview-btn-loading" onClick={onClose}>Close</button>
+                    <button type="button" className="close-preview-btn-loading" onClick={onClose}>Close</button>
                 </div>
             </div>
         );
     }
 
     const isItemReceipt = receipt.receipt_type === 'item';
+    const isCancelled = Boolean(receipt.is_cancelled);
     const itemDetails = isItemReceipt && receipt.item_type ? ITEM_NAME_MAP[receipt.item_type] : null;
 
     const feeItems = [
@@ -181,332 +191,238 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
 
     const displayReceiptNumber = isItemReceipt
         ? String(receipt.item_receipt_number || receipt.receipt_number)
-        : receipt.receipt_number.toString().padStart(4, '0');
+        : String(receipt.receipt_number).padStart(4, '0');
 
-    const rupeesWordsStr = numberToWords(receipt.amount_paid);
+    const paidNum = Number(receipt.amount_paid) || 0;
+    const totalNum = Number(receipt.total_amount) || paidNum;
+    const rupeesWordsStr = numberToWords(paidNum);
+    const fullStudentDisplay = student
+        ? `${student.full_name}${student.parent_name ? ` S/o ${student.parent_name}` : ''}`
+        : 'N/A';
 
     return (
-        <>
-            {/* SCREEN VIEW MODAL */}
-            <div className="receipt-modal-overlay no-print" onClick={onClose}>
-                <div className="receipt-modal-box" onClick={(e) => e.stopPropagation()}>
-                    <div className="modal-top-actions no-print">
-                        <div className="modal-title-group">
-                            <h2>Receipt Preview</h2>
-                            <p>
-                                {isItemReceipt
-                                    ? `Item Receipt #${displayReceiptNumber} (${itemDetails?.en || receipt.item_type})`
-                                    : `Academic Receipt #${displayReceiptNumber}`}
-                            </p>
-                        </div>
-                        <div className="modal-btn-group">
-                            <button className="modal-print-btn" onClick={handlePrint}>
-                                <Printer size={16} />
-                                Print Receipt
-                            </button>
-                            <button className="modal-close-btn" onClick={onClose}>
-                                <X size={18} />
-                            </button>
-                        </div>
+        <div className="receipt-modal-overlay" onClick={onClose}>
+            <div className="receipt-modal-box" onClick={(e) => e.stopPropagation()}>
+                <div className="modal-top-actions no-print">
+                    <div className="modal-title-group">
+                        <h2>
+                            Official Receipt Preview
+                            {isCancelled && (
+                                <span className="modal-void-pill">
+                                    <Ban size={12} /> Cancelled / Voided
+                                </span>
+                            )}
+                        </h2>
+                        <p>
+                            {isItemReceipt
+                                ? `Ancillary Item Receipt #${displayReceiptNumber} (${itemDetails?.en || receipt.item_type})`
+                                : `Academic Fee Receipt #${displayReceiptNumber}`}
+                        </p>
                     </div>
+                    <div className="modal-btn-group">
+                        <button type="button" className="modal-print-btn" onClick={handlePrint}>
+                            <Printer size={16} />
+                            Print Receipt
+                        </button>
+                        <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close">
+                            <X size={18} />
+                        </button>
+                    </div>
+                </div>
 
-                    <div className="receipt-preview-body">
-                        <div className="receipt-border">
-                            <div className="receipt-header-main">
-                                <span className="receipt-title-kn">
-                                    {isItemReceipt ? 'ವಿಶೇಷ ಶುಲ್ಕ ರಶೀದಿ ಪುಸ್ತಕ' : 'ಫೀ ರಶೀದಿ ಪುಸ್ತಕ'}
-                                </span>
-                                <span className="receipt-divider"> / </span>
-                                <span className="receipt-title-en">
-                                    {isItemReceipt ? 'Item Fee Receipt Book' : 'Fee Receipt Book'}
-                                </span>
+                <div className="receipt-preview-body">
+                    <div className="rvm-official-sheet" id="printable-modal-receipt">
+                        <span className="rvm-corner rvm-corner-tl" aria-hidden="true">❖</span>
+                        <span className="rvm-corner rvm-corner-tr" aria-hidden="true">❖</span>
+
+                        {isCancelled && (
+                            <div className="rvm-cancelled-stamp" aria-label="Cancelled Receipt">
+                                CANCELLED / VOIDED
+                            </div>
+                        )}
+
+                        {/* Official GKVS Navy & Gold Header */}
+                        <div className="rvm-header">
+                            <div className="rvm-logo-col">
+                                <img src="/logo.jpeg" alt="GKVS School Logo" className="rvm-school-logo" />
                             </div>
 
-                            <div className="school-info-section">
-                                <div className="school-logo">
-                                    <img src="/logo.jpeg" alt="Logo" />
+                            <div className="rvm-title-col">
+                                <div className="rvm-trust-line">
+                                    ಅಪ್ಪಾಜಿ ಶಿಕ್ಷಣ ಸಂಸ್ಥೆ (ರಿ.) / Appaji Education Trust (R.)
                                 </div>
-                                <div className="school-names">
-                                    <h1 className="main-school-name">Grameen Krida vasati shale sharan sirasagi</h1>
-                                    <p className="school-location">SHARAN SIRASAGI, GULBARGA</p>
-                                </div>
-                            </div>
-
-                            <div className="top-meta-row">
-                                <div className="meta-left">
-                                    <span>ನಂ.</span>
-                                    <span className="field-label-en">No.</span>
-                                    <span className="handwritten-val">{displayReceiptNumber}</span>
-                                </div>
-                                <div className="meta-center">
-                                    <span>ಶೈಕ್ಷಣಿಕ ವರ್ಷ / Year: </span>
-                                    <span className="handwritten-val bold">{receipt.academic_years?.year_name || 'Current'}</span>
-                                </div>
-                                <div className="meta-right">
-                                    <span>ದಿನಾಂಕ</span>
-                                    <span className="field-label-en">Date:</span>
-                                    <span className="handwritten-val">{new Date(receipt.receipt_date).toLocaleDateString('en-GB')}</span>
-                                </div>
-                            </div>
-
-                            <div className="student-detail-row">
-                                <span>ವಿದ್ಯಾರ್ಥಿ/ನಿ ಹೆಸರು: </span>
-                                <span className="field-label-en">Name of the Student: </span>
-                                <span className="handwritten-val-full">
-                                    {student?.full_name || 'N/A'} {student?.parent_name ? `S/o ${student.parent_name}` : ''}
-                                </span>
-                            </div>
-
-                            <div className="class-detail-row">
-                                <div className="class-col">
-                                    <span>ತರಗತಿ/ </span>
-                                    <span className="field-label-en">Class:</span>
-                                    <span className="handwritten-val">{student?.classes?.class_name || 'N/A'}</span>
-                                </div>
-                                <div className="roll-col">
-                                    <span>ರೋಲ್ ನಂ./ </span>
-                                    <span className="field-label-en">Roll No.:</span>
-                                    <span className="handwritten-val">{student?.roll_number || 'N/A'}</span>
-                                </div>
-                                <div className="sec-col">
-                                    <span>ವಿಭಾಗ/ </span>
-                                    <span className="field-label-en">Sec.:</span>
-                                    <span className="handwritten-val">{student?.classes?.section || 'N/A'}</span>
+                                <h1 className="rvm-school-name-kn">ಗ್ರಾಮೀಣ ಕ್ರೀಡಾ ವಸತಿ ಶಾಲೆ</h1>
+                                <h2 className="rvm-school-name-en">GRAMEENA KRIDA VASATI SHALE</h2>
+                                <div className="rvm-gold-pill">SHARAN SIRASAGI, KALABURAGI</div>
+                                <div className="rvm-navy-pill">
+                                    {isItemReceipt
+                                        ? 'ANCILLARY ITEMS RECEIPT • ವಿಶೇಷ ಶುಲ್ಕ ರಸೀದಿ'
+                                        : 'FEE RECEIPT • ಶುಲ್ಕ ರಸೀದಿ'}
                                 </div>
                             </div>
 
-                            {/* Table */}
-                            {isItemReceipt ? (
-                                <table className="physical-table">
-                                    <thead>
-                                        <tr>
-                                            <th style={{ width: '10%' }}>Sl.No.</th>
-                                            <th style={{ width: '60%', textAlign: 'left' }}>ವಿವರಗಳು/Particulars</th>
-                                            <th style={{ width: '30%' }}>ರೂ./Rs.</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <td className="center">1.</td>
-                                            <td>
-                                                <span className="table-kn">{itemDetails?.kn || receipt.item_type} / </span>
-                                                <span className="table-en">{itemDetails?.en || receipt.item_type}</span>
-                                            </td>
-                                            <td className="amount-cell">
-                                                {receipt.amount_paid > 0 ? `${receipt.amount_paid}.00` : ''}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                    <tfoot>
-                                        <tr>
-                                            <td colSpan={2} className="total-label">
-                                                <span className="kn-bold">ಒಟ್ಟು / </span>
-                                                <span className="en-bold">TOTAL</span>
-                                            </td>
-                                            <td className="total-amount-val">{receipt.amount_paid}.00</td>
-                                        </tr>
-                                    </tfoot>
-                                </table>
-                            ) : (
-                                <table className="physical-table">
-                                    <thead>
-                                        <tr>
-                                            <th style={{ width: '10%' }}>Sl.No.</th>
-                                            <th style={{ width: '60%', textAlign: 'left' }}>ವಿವರಗಳು/Particulars</th>
-                                            <th style={{ width: '30%' }}>ರೂ./Rs.</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {feeItems.map(item => (
+                            <div className="rvm-emblem-col">
+                                <div className="rvm-year-crest">
+                                    <span className="rvm-crest-label">SESSION</span>
+                                    <strong className="rvm-crest-val">
+                                        {receipt.academic_years?.year_name || '2026-27'}
+                                    </strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="rvm-divider-rule" />
+
+                        {/* Student Metadata Box */}
+                        <div className="rvm-info-box">
+                            <div className="rvm-info-row">
+                                <div className="rvm-info-cell">
+                                    <span className="rvm-info-lbl">Receipt No. :</span>
+                                    <span className="rvm-info-val bold">#{displayReceiptNumber}</span>
+                                </div>
+                                <div className="rvm-info-cell right">
+                                    <span className="rvm-info-lbl">Date :</span>
+                                    <span className="rvm-info-val bold">{formatDisplayDate(receipt.receipt_date)}</span>
+                                </div>
+                            </div>
+
+                            <div className="rvm-info-row">
+                                <div className="rvm-info-cell grow">
+                                    <span className="rvm-info-lbl">Name :</span>
+                                    <span className="rvm-info-val">{fullStudentDisplay}</span>
+                                </div>
+                                <div className="rvm-info-cell right">
+                                    <span className="rvm-info-lbl">Roll No. :</span>
+                                    <span className="rvm-info-val">{student?.roll_number || '-'}</span>
+                                </div>
+                            </div>
+
+                            <div className="rvm-info-row">
+                                <div className="rvm-info-cell">
+                                    <span className="rvm-info-lbl">Class / Std. :</span>
+                                    <span className="rvm-info-val">
+                                        {student?.classes?.class_name || 'N/A'}
+                                        {student?.classes?.section ? ` (${student.classes.section})` : ''}
+                                    </span>
+                                </div>
+                                <div className="rvm-info-cell">
+                                    <span className="rvm-info-lbl">Reg. No. :</span>
+                                    <span className="rvm-info-val">{student?.registration_number || '-'}</span>
+                                </div>
+                                <div className="rvm-info-cell right">
+                                    <span className="rvm-info-lbl">Mode :</span>
+                                    <span className="rvm-info-val">{receipt.payment_mode || 'Cash'}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Table */}
+                        {isItemReceipt ? (
+                            <table className="rvm-table">
+                                <thead>
+                                    <tr>
+                                        <th style={{ width: '10%' }}>Sl.</th>
+                                        <th style={{ width: '54%', textAlign: 'left' }}>Item / Service Particulars</th>
+                                        <th style={{ width: '18%', textAlign: 'right' }}>Total (₹)</th>
+                                        <th style={{ width: '18%', textAlign: 'right' }}>Paid (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td className="rvm-td-center">01.</td>
+                                        <td className="rvm-td-label">
+                                            <span>{itemDetails?.en || receipt.item_type}</span>
+                                            {itemDetails?.kn && (
+                                                <span className="rvm-kn-inline"> / {itemDetails.kn}</span>
+                                            )}
+                                        </td>
+                                        <td className="rvm-td-num">₹{totalNum.toLocaleString('en-IN')}</td>
+                                        <td className="rvm-td-num">₹{paidNum.toLocaleString('en-IN')}</td>
+                                    </tr>
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colSpan={3} className="rvm-total-label">
+                                            TOTAL PAID ({(receipt.payment_mode || 'Cash').toUpperCase()})
+                                        </td>
+                                        <td className="rvm-total-num">₹{paidNum.toLocaleString('en-IN')}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        ) : (
+                            <table className="rvm-table">
+                                <thead>
+                                    <tr>
+                                        <th rowSpan={2} style={{ width: '9%' }}>Sl. No.</th>
+                                        <th rowSpan={2} style={{ width: '67%', textAlign: 'left' }}>
+                                            Particulars of Fee / ವಿವರಗಳು
+                                        </th>
+                                        <th colSpan={2} style={{ width: '24%' }}>Amount</th>
+                                    </tr>
+                                    <tr>
+                                        <th style={{ width: '16%' }}>Rs.</th>
+                                        <th style={{ width: '8%' }}>Ps.</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {feeItems.map((item) => {
+                                        const wholeRs = Math.floor(item.amount);
+                                        const paise = Math.round((item.amount - wholeRs) * 100);
+                                        return (
                                             <tr key={item.id}>
-                                                <td className="center">{item.id}.</td>
-                                                <td>
-                                                    <span className="table-kn">{item.label_kn} / </span>
-                                                    <span className="table-en">{item.label_en}</span>
+                                                <td className="rvm-td-center">{String(item.id).padStart(2, '0')}.</td>
+                                                <td className="rvm-td-label">
+                                                    <span>{item.label_en}</span>
+                                                    <span className="rvm-kn-inline"> / {item.label_kn}</span>
                                                 </td>
-                                                <td className="amount-cell">
-                                                    {item.amount > 0 ? `${item.amount}.00` : ''}
+                                                <td className="rvm-td-num">
+                                                    {item.amount > 0 ? wholeRs.toLocaleString('en-IN') : ''}
+                                                </td>
+                                                <td className="rvm-td-num">
+                                                    {item.amount > 0 ? String(paise).padStart(2, '0') : ''}
                                                 </td>
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                    <tfoot>
-                                        <tr>
-                                            <td colSpan={2} className="total-label">
-                                                <span className="kn-bold">ಒಟ್ಟು / </span>
-                                                <span className="en-bold">TOTAL</span>
-                                            </td>
-                                            <td className="total-amount-val">{receipt.total_amount}.00</td>
-                                        </tr>
-                                    </tfoot>
-                                </table>
-                            )}
-
-                            <div className="words-section">
-                                <span className="kn-small">ರೂಪಾಯಿ (ಅಕ್ಷರಗಳಲ್ಲಿ) : </span>
-                                <span className="en-small">Rupees in words: </span>
-                                <span className="handwritten-words">{rupeesWordsStr}</span>
-                            </div>
-
-                            <div className="signature-line-area">
-                                <div className="sign-box">
-                                    <div className="sign-dashed"></div>
-                                    <span className="kn-small">ಸಹಿ / </span>
-                                    <span className="en-small">Signature</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* PRINT PORTAL LAYOUT */}
-            <div className="physical-receipt-print">
-                <div className="receipt-border">
-                    <div className="receipt-header-main">
-                        <span className="receipt-title-kn">
-                            {isItemReceipt ? 'ವಿಶೇಷ ಶುಲ್ಕ ರಶೀದಿ ಪುಸ್ತಕ' : 'ಫೀ ರಶೀದಿ ಪುಸ್ತಕ'}
-                        </span>
-                        <span className="receipt-divider"> / </span>
-                        <span className="receipt-title-en">
-                            {isItemReceipt ? 'Item Fee Receipt Book' : 'Fee Receipt Book'}
-                        </span>
-                    </div>
-
-                    <div className="school-info-section">
-                        <div className="school-logo">
-                            <img src="/logo.jpeg" alt="Logo" />
-                        </div>
-                        <div className="school-names">
-                            <h1 className="main-school-name">Grameen Krida vasati shale sharan sirasagi</h1>
-                            <p className="school-location">SHARAN SIRASAGI, GULBARGA</p>
-                        </div>
-                    </div>
-
-                    <div className="top-meta-row">
-                        <div className="meta-left">
-                            <span>ನಂ.</span>
-                            <span className="field-label-en">No.</span>
-                            <span className="handwritten-val">{displayReceiptNumber}</span>
-                        </div>
-                        <div className="meta-center">
-                            <span>ಶೈಕ್ಷಣಿಕ ವರ್ಷ / Year: </span>
-                            <span className="handwritten-val bold">{receipt.academic_years?.year_name || 'Current'}</span>
-                        </div>
-                        <div className="meta-right">
-                            <span>ದಿನಾಂಕ</span>
-                            <span className="field-label-en">Date:</span>
-                            <span className="handwritten-val">{new Date(receipt.receipt_date).toLocaleDateString('en-GB')}</span>
-                        </div>
-                    </div>
-
-                    <div className="student-detail-row">
-                        <span>ವಿದ್ಯಾರ್ಥಿ/ನಿ ಹೆಸರು: </span>
-                        <span className="field-label-en">Name of the Student: </span>
-                        <span className="handwritten-val-full">
-                            {student?.full_name || 'N/A'} {student?.parent_name ? `S/o ${student.parent_name}` : ''}
-                        </span>
-                    </div>
-
-                    <div className="class-detail-row">
-                        <div className="class-col">
-                            <span>ತರಗತಿ/ </span>
-                            <span className="field-label-en">Class:</span>
-                            <span className="handwritten-val">{student?.classes?.class_name || 'N/A'}</span>
-                        </div>
-                        <div className="roll-col">
-                            <span>ರೋಲ್ ನಂ./ </span>
-                            <span className="field-label-en">Roll No.:</span>
-                            <span className="handwritten-val">{student?.roll_number || 'N/A'}</span>
-                        </div>
-                        <div className="sec-col">
-                            <span>ವಿಭಾಗ/ </span>
-                            <span className="field-label-en">Sec.:</span>
-                            <span className="handwritten-val">{student?.classes?.section || 'N/A'}</span>
-                        </div>
-                    </div>
-
-                    {isItemReceipt ? (
-                        <table className="physical-table">
-                            <thead>
-                                <tr>
-                                    <th style={{ width: '10%' }}>Sl.No.</th>
-                                    <th style={{ width: '60%', textAlign: 'left' }}>ವಿವರಗಳು/Particulars</th>
-                                    <th style={{ width: '30%' }}>ರೂ./Rs.</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td className="center">1.</td>
-                                    <td>
-                                        <span className="table-kn">{itemDetails?.kn || receipt.item_type} / </span>
-                                        <span className="table-en">{itemDetails?.en || receipt.item_type}</span>
-                                    </td>
-                                    <td className="amount-cell">
-                                        {receipt.amount_paid > 0 ? `${receipt.amount_paid}.00` : ''}
-                                    </td>
-                                </tr>
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <td colSpan={2} className="total-label">
-                                        <span className="kn-bold">ಒಟ್ಟು / </span>
-                                        <span className="en-bold">TOTAL</span>
-                                    </td>
-                                    <td className="total-amount-val">{receipt.amount_paid}.00</td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    ) : (
-                        <table className="physical-table">
-                            <thead>
-                                <tr>
-                                    <th style={{ width: '10%' }}>Sl.No.</th>
-                                    <th style={{ width: '60%', textAlign: 'left' }}>ವಿವರಗಳು/Particulars</th>
-                                    <th style={{ width: '30%' }}>ರೂ./Rs.</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {feeItems.map(item => (
-                                    <tr key={item.id}>
-                                        <td className="center">{item.id}.</td>
-                                        <td>
-                                            <span className="table-kn">{item.label_kn} / </span>
-                                            <span className="table-en">{item.label_en}</span>
+                                        );
+                                    })}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colSpan={2} className="rvm-total-label">
+                                            TOTAL PAID ({(receipt.payment_mode || 'Cash').toUpperCase()})
                                         </td>
-                                        <td className="amount-cell">
-                                            {item.amount > 0 ? `${item.amount}.00` : ''}
+                                        <td className="rvm-total-num">
+                                            {Math.floor(paidNum).toLocaleString('en-IN')}
+                                        </td>
+                                        <td className="rvm-total-num">
+                                            {String(Math.round((paidNum - Math.floor(paidNum)) * 100)).padStart(2, '0')}
                                         </td>
                                     </tr>
-                                ))}
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <td colSpan={2} className="total-label">
-                                        <span className="kn-bold">ಒಟ್ಟು / </span>
-                                        <span className="en-bold">TOTAL</span>
-                                    </td>
-                                    <td className="total-amount-val">{receipt.total_amount}.00</td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    )}
+                                </tfoot>
+                            </table>
+                        )}
 
-                    <div className="words-section">
-                        <span className="kn-small">ರೂಪಾಯಿ (ಅಕ್ಷರಗಳಲ್ಲಿ) : </span>
-                        <span className="en-small">Rupees in words: </span>
-                        <span className="handwritten-words">{rupeesWordsStr}</span>
-                    </div>
+                        <div className="rvm-words-row">
+                            <span className="rvm-words-pill">Rupees in words :</span>
+                            <span className="rvm-words-val">{rupeesWordsStr}</span>
+                        </div>
 
-                    <div className="signature-line-area">
-                        <div className="sign-box">
-                            <div className="sign-dashed"></div>
-                            <span className="kn-small">ಸಹಿ / </span>
-                            <span className="en-small">Signature</span>
+                        <div className="rvm-footer-signatures">
+                            <div className="rvm-parent-sign-box">Parents Signature</div>
+
+                            <div className="rvm-seal-circle" aria-hidden="true">
+                                <span>GKVS</span>
+                                <small>SHARAN SIRASAGI</small>
+                            </div>
+
+                            <div className="rvm-auth-sign">
+                                <div className="rvm-sign-line" />
+                                <strong>Signature</strong>
+                                <span>(Principal / Authorised Signatory)</span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
-        </>
+        </div>
     );
 }
