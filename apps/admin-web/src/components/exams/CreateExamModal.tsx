@@ -11,6 +11,18 @@ interface SubjectSchedule {
     selected: boolean;
 }
 
+const getExamDayLabel = (isoDate: string): { day: string; isSunday: boolean } => {
+    if (!isoDate) return { day: '', isSunday: false };
+    const parts = isoDate.split('T')[0].split('-');
+    if (parts.length !== 3) return { day: '', isSunday: false };
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (Number.isNaN(d.getTime())) return { day: '', isSunday: false };
+    return {
+        day: d.toLocaleDateString('en-US', { weekday: 'long' }),
+        isSunday: d.getDay() === 0
+    };
+};
+
 interface CreateExamModalProps {
     onClose: () => void;
     onSuccess: () => void;
@@ -461,8 +473,25 @@ export function CreateExamModal({ onClose, onSuccess }: CreateExamModalProps) {
                                             }}
                                         />
                                         <div>
-                                            <div style={{ fontSize: '15px', fontWeight: '600', color: '#1D1D1F' }}>
-                                                {schedule.subject_name}
+                                            <div style={{ fontSize: '15px', fontWeight: '600', color: '#1D1D1F', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                <span>{schedule.subject_name}</span>
+                                                {schedule.selected && schedule.date && (() => {
+                                                    const { day, isSunday } = getExamDayLabel(schedule.date);
+                                                    return day ? (
+                                                        <span
+                                                            style={{
+                                                                fontSize: '11.5px',
+                                                                fontWeight: '700',
+                                                                padding: '2px 9px',
+                                                                borderRadius: '999px',
+                                                                background: isSunday ? '#FEE2E2' : '#EFF6FF',
+                                                                color: isSunday ? '#DC2626' : '#0071E3',
+                                                            }}
+                                                        >
+                                                            {day}
+                                                        </span>
+                                                    ) : null;
+                                                })()}
                                             </div>
                                             <div style={{ fontSize: '12px', color: '#86868B' }}>
                                                 {schedule.selected ? 'Scheduled for exam' : 'Not included'}

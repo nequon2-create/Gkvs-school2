@@ -13,9 +13,22 @@ interface AppleDateTimePickerProps {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS_12 = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
 const MINUTES = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
 const PERIODS = ['AM', 'PM'];
+
+const parseSafeLocalDate = (isoDate: string): Date | null => {
+    if (!isoDate) return null;
+    const parts = isoDate.split('T')[0].split('-');
+    if (parts.length !== 3) return null;
+    const y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    const d = parseInt(parts[2], 10);
+    if (!y || !m || !d) return null;
+    return new Date(y, m - 1, d);
+};
 
 export function AppleDateTimePicker({
     dateValue,
@@ -135,10 +148,15 @@ export function AppleDateTimePicker({
         setIsOpen(false);
     };
 
-    // Formatted display text
-    const displayDateStr = dateValue
-        ? new Date(dateValue).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    // Formatted display text (includes weekday)
+    const parsedDate = parseSafeLocalDate(dateValue);
+    const displayDateStr = parsedDate
+        ? `${DAYS_SHORT[parsedDate.getDay()]}, ${parsedDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
         : 'Select Date';
+
+    const previewDayIdx = new Date(selYear, selMonth, Math.min(selDay, daysInCurMonth)).getDay();
+    const previewDayName = DAYS_OF_WEEK[previewDayIdx];
+    const isPreviewSunday = previewDayIdx === 0;
 
     const formatDisplayTime = (tStr: string) => {
         if (!tStr) return '09:00 AM';
@@ -197,9 +215,11 @@ export function AppleDateTimePicker({
                     </div>
 
                     <div className="apple-dt-live-preview">
-                        <span className="apple-dt-preview-badge">Selected Schedule</span>
-                        <div className="apple-dt-preview-text">
-                            {MONTHS[selMonth]} {selDay}, {selYear} at {selHour}:{selMinute} {selPeriod}
+                        <span className="apple-dt-preview-badge">
+                            Selected Schedule {isPreviewSunday ? '• Sunday' : ''}
+                        </span>
+                        <div className="apple-dt-preview-text" style={isPreviewSunday ? { color: '#DC2626' } : undefined}>
+                            {previewDayName}, {MONTHS[selMonth]} {Math.min(selDay, daysInCurMonth)}, {selYear} at {selHour}:{selMinute} {selPeriod}
                         </div>
                     </div>
 

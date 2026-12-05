@@ -1,6 +1,19 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 
+const getWeekdayDetails = (isoDate: string): { day: string; formatted: string; isSunday: boolean } => {
+    if (!isoDate) return { day: '—', formatted: '—', isSunday: false };
+    const parts = isoDate.split('T')[0].split('-');
+    if (parts.length !== 3) return { day: '—', formatted: isoDate, isSunday: false };
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (Number.isNaN(d.getTime())) return { day: '—', formatted: isoDate, isSunday: false };
+    return {
+        day: d.toLocaleDateString('en-US', { weekday: 'long' }),
+        formatted: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        isSunday: d.getDay() === 0
+    };
+};
+
 interface ExamDetailsModalProps {
     examId: string;
     onClose: () => void;
@@ -241,6 +254,17 @@ export function ExamDetailsModal({ examId, onClose, onUpdate, onEdit }: ExamDeta
                                         color: '#1D1D1F',
                                     }}
                                 >
+                                    Day
+                                </th>
+                                <th
+                                    style={{
+                                        textAlign: 'center',
+                                        padding: '16px',
+                                        fontSize: '15px',
+                                        fontWeight: '600',
+                                        color: '#1D1D1F',
+                                    }}
+                                >
                                     Date
                                 </th>
                                 <th
@@ -257,44 +281,64 @@ export function ExamDetailsModal({ examId, onClose, onUpdate, onEdit }: ExamDeta
                             </tr>
                         </thead>
                         <tbody>
-                            {schedules.map((schedule, index) => (
-                                <tr key={index} style={{ borderBottom: '1px solid #EFEFEF' }}>
-                                    <td
-                                        style={{
-                                            padding: '16px',
-                                            fontSize: '15px',
-                                            color: '#1D1D1F',
-                                        }}
-                                    >
-                                        {schedule.subject_name}
-                                    </td>
-                                    <td
-                                        style={{
-                                            textAlign: 'center',
-                                            padding: '16px',
-                                            fontSize: '15px',
-                                            color: '#1D1D1F',
-                                        }}
-                                    >
-                                        {new Date(schedule.exam_date).toLocaleDateString('en-GB', {
-                                            day: '2-digit',
-                                            month: 'short',
-                                            year: 'numeric',
-                                        })}
-                                    </td>
-                                    <td
-                                        style={{
-                                            textAlign: 'center',
-                                            padding: '16px',
-                                            fontSize: '15px',
-                                            fontWeight: '600',
-                                            color: '#0071E3',
-                                        }}
-                                    >
-                                        {schedule.exam_time}
-                                    </td>
-                                </tr>
-                            ))}
+                            {schedules.map((schedule, index) => {
+                                const { day, formatted, isSunday } = getWeekdayDetails(schedule.exam_date);
+                                return (
+                                    <tr key={index} style={{ borderBottom: '1px solid #EFEFEF' }}>
+                                        <td
+                                            style={{
+                                                padding: '16px',
+                                                fontSize: '15px',
+                                                color: '#1D1D1F',
+                                                fontWeight: '500',
+                                            }}
+                                        >
+                                            {schedule.subject_name}
+                                        </td>
+                                        <td
+                                            style={{
+                                                textAlign: 'center',
+                                                padding: '16px',
+                                                fontSize: '14px',
+                                                fontWeight: '700',
+                                            }}
+                                        >
+                                            <span
+                                                style={{
+                                                    display: 'inline-block',
+                                                    padding: '4px 10px',
+                                                    borderRadius: '999px',
+                                                    background: isSunday ? '#FEE2E2' : '#EFF6FF',
+                                                    color: isSunday ? '#DC2626' : '#0071E3',
+                                                }}
+                                            >
+                                                {day}
+                                            </span>
+                                        </td>
+                                        <td
+                                            style={{
+                                                textAlign: 'center',
+                                                padding: '16px',
+                                                fontSize: '15px',
+                                                color: '#1D1D1F',
+                                            }}
+                                        >
+                                            {formatted}
+                                        </td>
+                                        <td
+                                            style={{
+                                                textAlign: 'center',
+                                                padding: '16px',
+                                                fontSize: '15px',
+                                                fontWeight: '600',
+                                                color: '#0071E3',
+                                            }}
+                                        >
+                                            {schedule.exam_time}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
