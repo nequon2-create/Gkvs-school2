@@ -9,15 +9,35 @@ import { supabase } from '../../config/supabase';
 import { ExamTimetable, ExamSchedule } from '../../types';
 import { AppleTouchable } from '../../components/AppleTouchable';
 
-const getScheduleDayInfo = (isoDate: string): { day: string; formattedDate: string; isSunday: boolean } => {
-    if (!isoDate) return { day: '—', formattedDate: '—', isSunday: false };
+const formatTime12Hour = (timeStr?: string): string => {
+    if (!timeStr) return '09:30 AM';
+    const parts = timeStr.split(':');
+    const h24 = parseInt(parts[0], 10);
+    if (Number.isNaN(h24)) return timeStr.substring(0, 5);
+    const min = (parts[1] || '00').slice(0, 2);
+    const period = h24 >= 12 ? 'PM' : 'AM';
+    let h12 = h24 % 12;
+    if (h12 === 0) h12 = 12;
+    return `${String(h12).padStart(2, '0')}:${min} ${period}`;
+};
+
+const getScheduleDayInfo = (isoDate: string): {
+    day: string;
+    datePart: string;
+    monthPart: string;
+    yearPart: string;
+    isSunday: boolean;
+} => {
+    if (!isoDate) return { day: '—', datePart: '—', monthPart: '', yearPart: '', isSunday: false };
     const parts = isoDate.split('T')[0].split('-');
-    if (parts.length !== 3) return { day: '—', formattedDate: isoDate, isSunday: false };
+    if (parts.length !== 3) return { day: '—', datePart: isoDate, monthPart: '', yearPart: '', isSunday: false };
     const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    if (Number.isNaN(d.getTime())) return { day: '—', formattedDate: isoDate, isSunday: false };
+    if (Number.isNaN(d.getTime())) return { day: '—', datePart: isoDate, monthPart: '', yearPart: '', isSunday: false };
     return {
         day: d.toLocaleDateString('en-US', { weekday: 'long' }),
-        formattedDate: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        datePart: String(d.getDate()).padStart(2, '0'),
+        monthPart: d.toLocaleDateString('en-US', { month: 'short' }),
+        yearPart: String(d.getFullYear()),
         isSunday: d.getDay() === 0,
     };
 };
@@ -230,13 +250,13 @@ export default function ParentExamsScreen() {
                                                             <View style={styles.datePill}>
                                                                 <Ionicons name="calendar-outline" size={12} color="#8E8E93" />
                                                                 <Text style={styles.datePillText}>
-                                                                    {dayInfo.formattedDate}
+                                                                    {dayInfo.datePart} {dayInfo.monthPart} {dayInfo.yearPart}
                                                                 </Text>
                                                             </View>
                                                             <View style={styles.timePill}>
                                                                 <Ionicons name="time-outline" size={12} color="#0071E3" />
                                                                 <Text style={styles.timePillText}>
-                                                                    {schedule.exam_time?.substring(0, 5)}
+                                                                    {formatTime12Hour(schedule.exam_time)}
                                                                 </Text>
                                                             </View>
                                                         </View>

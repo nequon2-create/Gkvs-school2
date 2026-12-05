@@ -1,5 +1,3 @@
-import { useState, useRef, useEffect } from 'react';
-import { Calendar, Clock, ChevronDown, Check, X } from 'lucide-react';
 import './AppleDateTimePicker.css';
 
 interface AppleDateTimePickerProps {
@@ -12,22 +10,59 @@ interface AppleDateTimePickerProps {
     disabled?: boolean;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = [
+    { index: 0, short: 'Jan', full: 'January' },
+    { index: 1, short: 'Feb', full: 'February' },
+    { index: 2, short: 'Mar', full: 'March' },
+    { index: 3, short: 'Apr', full: 'April' },
+    { index: 4, short: 'May', full: 'May' },
+    { index: 5, short: 'Jun', full: 'June' },
+    { index: 6, short: 'Jul', full: 'July' },
+    { index: 7, short: 'Aug', full: 'August' },
+    { index: 8, short: 'Sep', full: 'September' },
+    { index: 9, short: 'Oct', full: 'October' },
+    { index: 10, short: 'Nov', full: 'November' },
+    { index: 11, short: 'Dec', full: 'December' }
+];
+
 const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS_12 = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
 const MINUTES = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
 const PERIODS = ['AM', 'PM'];
 
-const parseSafeLocalDate = (isoDate: string): Date | null => {
-    if (!isoDate) return null;
+const parseDateParts = (isoDate: string) => {
+    const today = new Date();
+    if (!isoDate) {
+        return { day: today.getDate(), month: today.getMonth(), year: today.getFullYear() };
+    }
     const parts = isoDate.split('T')[0].split('-');
-    if (parts.length !== 3) return null;
-    const y = parseInt(parts[0], 10);
-    const m = parseInt(parts[1], 10);
-    const d = parseInt(parts[2], 10);
-    if (!y || !m || !d) return null;
-    return new Date(y, m - 1, d);
+    if (parts.length === 3) {
+        return {
+            year: parseInt(parts[0], 10) || today.getFullYear(),
+            month: Math.max(0, Math.min(11, (parseInt(parts[1], 10) || 1) - 1)),
+            day: parseInt(parts[2], 10) || 1
+        };
+    }
+    return { day: today.getDate(), month: today.getMonth(), year: today.getFullYear() };
+};
+
+const parseTimeParts = (timeStr: string) => {
+    if (!timeStr) return { hour12: '09', minute: '30', period: 'AM' };
+    const parts = timeStr.split(':');
+    const h24 = parseInt(parts[0], 10);
+    const rawH = Number.isNaN(h24) ? 9 : h24;
+    const rawM = parseInt(parts[1], 10);
+    const m = Number.isNaN(rawM) ? 30 : rawM;
+    const period = rawH >= 12 ? 'PM' : 'AM';
+    let h12 = rawH % 12;
+    if (h12 === 0) h12 = 12;
+    const snapM = (Math.round(m / 5) * 5) % 60;
+    return {
+        hour12: String(h12).padStart(2, '0'),
+        minute: String(snapM).padStart(2, '0'),
+        period
+    };
 };
 
 export function AppleDateTimePicker({
@@ -39,134 +74,37 @@ export function AppleDateTimePicker({
     required = false,
     disabled = false,
 }: AppleDateTimePickerProps) {
-    const [isOpen, setIsOpen] = useState(false);
-    const modalRef = useRef<HTMLDivElement>(null);
+    const { day: selDay, month: selMonth, year: selYear } = parseDateParts(dateValue);
+    const { hour12: selHour, minute: selMinute, period: selPeriod } = parseTimeParts(timeValue);
 
-    // Initial parsing
-    const currentYear = new Date().getFullYear();
-    const parseInitialDate = () => {
-        if (!dateValue) {
-            const today = new Date();
-            return {
-                day: today.getDate(),
-                month: today.getMonth(),
-                year: today.getFullYear(),
-            };
-        }
-        const parts = dateValue.split('-');
-        if (parts.length === 3) {
-            return {
-                year: parseInt(parts[0], 10) || currentYear,
-                month: Math.max(0, Math.min(11, (parseInt(parts[1], 10) || 1) - 1)),
-                day: parseInt(parts[2], 10) || 1,
-            };
-        }
-        return { day: 1, month: 0, year: currentYear };
-    };
-
-    const parseInitialTime = () => {
-        if (!timeValue) return { hour12: '09', minute: '00', period: 'AM' };
-        const parts = timeValue.split(':');
-        const h24 = parseInt(parts[0], 10) || 9;
-        const m = parseInt(parts[1], 10) || 0;
-        const period = h24 >= 12 ? 'PM' : 'AM';
-        let h12 = h24 % 12;
-        if (h12 === 0) h12 = 12;
-        const hStr = h12 < 10 ? `0${h12}` : `${h12}`;
-        // Snap minute to nearest 5
-        const snapM = Math.round(m / 5) * 5 % 60;
-        const mStr = snapM < 10 ? `0${snapM}` : `${snapM}`;
-        return { hour12: hStr, minute: mStr, period };
-    };
-
-    const initialD = parseInitialDate();
-    const initialT = parseInitialTime();
-
-    const [selDay, setSelDay] = useState(initialD.day);
-    const [selMonth, setSelMonth] = useState(initialD.month);
-    const [selYear, setSelYear] = useState(initialD.year);
-
-    const [selHour, setSelHour] = useState(initialT.hour12);
-    const [selMinute, setSelMinute] = useState(initialT.minute);
-    const [selPeriod, setSelPeriod] = useState(initialT.period);
-
-    // Sync from props
-    useEffect(() => {
-        if (dateValue) {
-            const d = parseInitialDate();
-            setSelDay(d.day);
-            setSelMonth(d.month);
-            setSelYear(d.year);
-        }
-    }, [dateValue]);
-
-    useEffect(() => {
-        if (timeValue) {
-            const t = parseInitialTime();
-            setSelHour(t.hour12);
-            setSelMinute(t.minute);
-            setSelPeriod(t.period);
-        }
-    }, [timeValue]);
-
-    // Available years: currentYear to currentYear + 3
-    const years = [currentYear - 1, currentYear, currentYear + 1, currentYear + 2];
+    const baseYear = new Date().getFullYear();
+    const yearOptions = Array.from(
+        new Set([baseYear - 1, baseYear, baseYear + 1, baseYear + 2, selYear])
+    ).sort((a, b) => a - b);
 
     const getDaysInMonth = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
-    const daysInCurMonth = getDaysInMonth(selYear, selMonth);
-    const days = Array.from({ length: daysInCurMonth }, (_, i) => i + 1);
+    const daysInMonth = getDaysInMonth(selYear, selMonth);
+    const clampedDay = Math.min(selDay, daysInMonth);
+    const dayOptions = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
-    // Close on outside click
-    useEffect(() => {
-        const handleOutside = (e: MouseEvent) => {
-            if (modalRef.current && !modalRef.current.contains(e.target as Node)) {
-                setIsOpen(false);
-            }
-        };
-        if (isOpen) {
-            document.addEventListener('mousedown', handleOutside);
-        }
-        return () => document.removeEventListener('mousedown', handleOutside);
-    }, [isOpen]);
+    const currentDateObj = new Date(selYear, selMonth, clampedDay);
+    const dayIdx = currentDateObj.getDay();
+    const dayName = DAYS_OF_WEEK[dayIdx];
+    const isSunday = dayIdx === 0;
 
-    const handleConfirm = () => {
-        // Build YYYY-MM-DD
-        const validDay = Math.min(selDay, daysInCurMonth);
-        const mm = String(selMonth + 1).padStart(2, '0');
+    const emitDate = (nextDay: number, nextMonth: number, nextYear: number) => {
+        const maxD = getDaysInMonth(nextYear, nextMonth);
+        const validDay = Math.min(nextDay, maxD);
+        const mm = String(nextMonth + 1).padStart(2, '0');
         const dd = String(validDay).padStart(2, '0');
-        const formattedDate = `${selYear}-${mm}-${dd}`;
-        onDateChange(formattedDate);
-
-        // Build HH:mm (24 hour)
-        let h24 = parseInt(selHour, 10);
-        if (selPeriod === 'PM' && h24 !== 12) h24 += 12;
-        if (selPeriod === 'AM' && h24 === 12) h24 = 0;
-        const hh = String(h24).padStart(2, '0');
-        const formattedTime = `${hh}:${selMinute}`;
-        onTimeChange(formattedTime);
-
-        setIsOpen(false);
+        onDateChange(`${nextYear}-${mm}-${dd}`);
     };
 
-    // Formatted display text (includes weekday)
-    const parsedDate = parseSafeLocalDate(dateValue);
-    const displayDateStr = parsedDate
-        ? `${DAYS_SHORT[parsedDate.getDay()]}, ${parsedDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
-        : 'Select Date';
-
-    const previewDayIdx = new Date(selYear, selMonth, Math.min(selDay, daysInCurMonth)).getDay();
-    const previewDayName = DAYS_OF_WEEK[previewDayIdx];
-    const isPreviewSunday = previewDayIdx === 0;
-
-    const formatDisplayTime = (tStr: string) => {
-        if (!tStr) return '09:00 AM';
-        const parts = tStr.split(':');
-        let h = parseInt(parts[0], 10) || 0;
-        const m = parts[1] || '00';
-        const p = h >= 12 ? 'PM' : 'AM';
-        h = h % 12;
-        if (h === 0) h = 12;
-        return `${String(h).padStart(2, '0')}:${m} ${p}`;
+    const emitTime = (nextHour12: string, nextMin: string, nextPeriod: string) => {
+        let h24 = parseInt(nextHour12, 10);
+        if (nextPeriod === 'PM' && h24 !== 12) h24 += 12;
+        if (nextPeriod === 'AM' && h24 === 12) h24 = 0;
+        onTimeChange(`${String(h24).padStart(2, '0')}:${nextMin}`);
     };
 
     return (
@@ -177,193 +115,122 @@ export function AppleDateTimePicker({
                 </label>
             )}
 
-            {/* Apple Trigger Button */}
-            <button
-                type="button"
-                className={`apple-dt-trigger ${isOpen ? 'active' : ''}`}
-                onClick={() => !disabled && setIsOpen(!isOpen)}
-                disabled={disabled}
-            >
-                <div className="apple-dt-trigger-content">
-                    <span className="apple-dt-pill-date">
-                        <Calendar size={14} className="apple-dt-icon" />
-                        <span>{displayDateStr}</span>
-                    </span>
-                    <span className="apple-dt-sep">•</span>
-                    <span className="apple-dt-pill-time">
-                        <Clock size={14} className="apple-dt-icon" />
-                        <span>{timeValue ? formatDisplayTime(timeValue) : '09:00 AM'}</span>
-                    </span>
+            {/* Exact order: Day Name -> Date -> Month -> Year -> Time */}
+            <div className="apple-dt-inline-grid">
+                {/* 1. Auto Default Day Name */}
+                <div className="apple-dt-field">
+                    <span className="apple-dt-col-lbl">Day Name</span>
+                    <div
+                        className={`apple-dt-day-pill ${isSunday ? 'sunday' : ''}`}
+                        title="Automatically calculated from Date, Month & Year"
+                    >
+                        {isSunday && <span className="apple-dt-sunday-dot" aria-hidden="true" />}
+                        <span>{dayName}</span>
+                    </div>
                 </div>
-                <ChevronDown size={14} className={`apple-dt-chevron ${isOpen ? 'open' : ''}`} />
-            </button>
 
-            {/* Apple iOS Scroll Wheel Popover */}
-            {isOpen && (
-                <div className="apple-dt-popover" ref={modalRef}>
-                    <div className="apple-dt-popover-header">
-                        <div className="apple-dt-popover-title">
-                            <span>Scroll to select date & time</span>
-                        </div>
-                        <button
-                            type="button"
-                            className="apple-dt-close-btn"
-                            onClick={() => setIsOpen(false)}
+                {/* 2. Separate Date Select */}
+                <div className="apple-dt-field">
+                    <label className="apple-dt-col-lbl">Date</label>
+                    <select
+                        className="apple-dt-select"
+                        value={clampedDay}
+                        disabled={disabled}
+                        onChange={(e) => emitDate(Number(e.target.value), selMonth, selYear)}
+                        aria-label="Exam Date"
+                    >
+                        {dayOptions.map((d) => {
+                            const wd = DAYS_SHORT[new Date(selYear, selMonth, d).getDay()];
+                            return (
+                                <option key={d} value={d}>
+                                    {String(d).padStart(2, '0')} ({wd})
+                                </option>
+                            );
+                        })}
+                    </select>
+                </div>
+
+                {/* 3. Separate Month Select */}
+                <div className="apple-dt-field">
+                    <label className="apple-dt-col-lbl">Month</label>
+                    <select
+                        className="apple-dt-select"
+                        value={selMonth}
+                        disabled={disabled}
+                        onChange={(e) => emitDate(clampedDay, Number(e.target.value), selYear)}
+                        aria-label="Exam Month"
+                    >
+                        {MONTHS.map((m) => (
+                            <option key={m.index} value={m.index}>
+                                {m.short} ({String(m.index + 1).padStart(2, '0')})
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* 4. Separate Year Select */}
+                <div className="apple-dt-field">
+                    <label className="apple-dt-col-lbl">Year</label>
+                    <select
+                        className="apple-dt-select"
+                        value={selYear}
+                        disabled={disabled}
+                        onChange={(e) => emitDate(clampedDay, selMonth, Number(e.target.value))}
+                        aria-label="Exam Year"
+                    >
+                        {yearOptions.map((y) => (
+                            <option key={y} value={y}>
+                                {y}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* 5. Separate Time Selectors */}
+                <div className="apple-dt-field apple-dt-time-field">
+                    <span className="apple-dt-col-lbl">Time</span>
+                    <div className="apple-dt-time-group">
+                        <select
+                            className="apple-dt-select time-part"
+                            value={selHour}
+                            disabled={disabled}
+                            onChange={(e) => emitTime(e.target.value, selMinute, selPeriod)}
+                            aria-label="Exam Hour"
                         >
-                            <X size={16} />
-                        </button>
-                    </div>
-
-                    <div className="apple-dt-live-preview">
-                        <span className="apple-dt-preview-badge">
-                            Selected Schedule {isPreviewSunday ? '• Sunday' : ''}
-                        </span>
-                        <div className="apple-dt-preview-text" style={isPreviewSunday ? { color: '#DC2626' } : undefined}>
-                            {previewDayName}, {MONTHS[selMonth]} {Math.min(selDay, daysInCurMonth)}, {selYear} at {selHour}:{selMinute} {selPeriod}
-                        </div>
-                    </div>
-
-                    {/* Wheel Columns Section */}
-                    <div className="apple-dt-wheel-stage">
-                        {/* Center Highlight Lens */}
-                        <div className="apple-dt-wheel-lens" />
-
-                        {/* Top & Bottom Glass Fade */}
-                        <div className="apple-dt-fade-top" />
-                        <div className="apple-dt-fade-bottom" />
-
-                        <div className="apple-dt-wheels-row">
-                            {/* DATE: DAY */}
-                            <div className="apple-dt-col">
-                                <div className="apple-dt-col-header">Day</div>
-                                <div className="apple-dt-wheel-scroll">
-                                    <div className="apple-dt-spacer" />
-                                    {days.map((d) => (
-                                        <div
-                                            key={d}
-                                            className={`apple-dt-item ${selDay === d ? 'selected' : ''}`}
-                                            onClick={() => setSelDay(d)}
-                                        >
-                                            {String(d).padStart(2, '0')}
-                                        </div>
-                                    ))}
-                                    <div className="apple-dt-spacer" />
-                                </div>
-                            </div>
-
-                            {/* DATE: MONTH */}
-                            <div className="apple-dt-col">
-                                <div className="apple-dt-col-header">Month</div>
-                                <div className="apple-dt-wheel-scroll">
-                                    <div className="apple-dt-spacer" />
-                                    {MONTHS.map((m, idx) => (
-                                        <div
-                                            key={m}
-                                            className={`apple-dt-item ${selMonth === idx ? 'selected' : ''}`}
-                                            onClick={() => setSelMonth(idx)}
-                                        >
-                                            {m}
-                                        </div>
-                                    ))}
-                                    <div className="apple-dt-spacer" />
-                                </div>
-                            </div>
-
-                            {/* DATE: YEAR */}
-                            <div className="apple-dt-col">
-                                <div className="apple-dt-col-header">Year</div>
-                                <div className="apple-dt-wheel-scroll">
-                                    <div className="apple-dt-spacer" />
-                                    {years.map((y) => (
-                                        <div
-                                            key={y}
-                                            className={`apple-dt-item ${selYear === y ? 'selected' : ''}`}
-                                            onClick={() => setSelYear(y)}
-                                        >
-                                            {y}
-                                        </div>
-                                    ))}
-                                    <div className="apple-dt-spacer" />
-                                </div>
-                            </div>
-
-                            {/* DIVIDER */}
-                            <div className="apple-dt-wheel-divider" />
-
-                            {/* TIME: HOUR */}
-                            <div className="apple-dt-col">
-                                <div className="apple-dt-col-header">Hour</div>
-                                <div className="apple-dt-wheel-scroll">
-                                    <div className="apple-dt-spacer" />
-                                    {HOURS_12.map((h) => (
-                                        <div
-                                            key={h}
-                                            className={`apple-dt-item ${selHour === h ? 'selected' : ''}`}
-                                            onClick={() => setSelHour(h)}
-                                        >
-                                            {h}
-                                        </div>
-                                    ))}
-                                    <div className="apple-dt-spacer" />
-                                </div>
-                            </div>
-
-                            {/* TIME: MINUTE */}
-                            <div className="apple-dt-col">
-                                <div className="apple-dt-col-header">Min</div>
-                                <div className="apple-dt-wheel-scroll">
-                                    <div className="apple-dt-spacer" />
-                                    {MINUTES.map((min) => (
-                                        <div
-                                            key={min}
-                                            className={`apple-dt-item ${selMinute === min ? 'selected' : ''}`}
-                                            onClick={() => setSelMinute(min)}
-                                        >
-                                            {min}
-                                        </div>
-                                    ))}
-                                    <div className="apple-dt-spacer" />
-                                </div>
-                            </div>
-
-                            {/* TIME: AM/PM */}
-                            <div className="apple-dt-col apple-dt-col-period">
-                                <div className="apple-dt-col-header">Period</div>
-                                <div className="apple-dt-wheel-scroll">
-                                    <div className="apple-dt-spacer" />
-                                    {PERIODS.map((p) => (
-                                        <div
-                                            key={p}
-                                            className={`apple-dt-item ${selPeriod === p ? 'selected' : ''}`}
-                                            onClick={() => setSelPeriod(p)}
-                                        >
-                                            {p}
-                                        </div>
-                                    ))}
-                                    <div className="apple-dt-spacer" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Popover Footer */}
-                    <div className="apple-dt-footer">
-                        <button
-                            type="button"
-                            className="apple-dt-btn-cancel"
-                            onClick={() => setIsOpen(false)}
+                            {HOURS_12.map((h) => (
+                                <option key={h} value={h}>{h}</option>
+                            ))}
+                        </select>
+                        <span className="apple-dt-colon">:</span>
+                        <select
+                            className="apple-dt-select time-part"
+                            value={selMinute}
+                            disabled={disabled}
+                            onChange={(e) => emitTime(selHour, e.target.value, selPeriod)}
+                            aria-label="Exam Minute"
                         >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            className="apple-dt-btn-done"
-                            onClick={handleConfirm}
+                            {MINUTES.map((min) => (
+                                <option key={min} value={min}>{min}</option>
+                            ))}
+                        </select>
+                        <select
+                            className="apple-dt-select period-part"
+                            value={selPeriod}
+                            disabled={disabled}
+                            onChange={(e) => emitTime(selHour, selMinute, e.target.value)}
+                            aria-label="AM or PM"
                         >
-                            <Check size={16} />
-                            Done
-                        </button>
+                            {PERIODS.map((p) => (
+                                <option key={p} value={p}>{p}</option>
+                            ))}
+                        </select>
                     </div>
+                </div>
+            </div>
+
+            {isSunday && (
+                <div className="apple-dt-sunday-hint" role="note">
+                    Note: Selected date falls on a Sunday.
                 </div>
             )}
         </div>

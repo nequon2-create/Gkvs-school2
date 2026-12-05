@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { BackButton } from '../components/common';
 import { supabase } from '../lib/supabase';
+import { buildStudentDocumentTitle, printWithDocumentTitle } from '../utils/printDocumentTitle';
 
 interface Student {
     id: string;
@@ -83,7 +84,8 @@ export function ReportCardPage() {
     };
 
     const handlePrint = () => {
-        window.print();
+        const docTitle = buildStudentDocumentTitle('Report Card', student?.full_name);
+        printWithDocumentTitle(docTitle);
     };
 
     if (loading) return <div>Loading Report Card...</div>;

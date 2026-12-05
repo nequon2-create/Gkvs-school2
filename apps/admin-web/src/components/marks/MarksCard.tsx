@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { usePhotoLightbox } from '../../context/PhotoLightboxContext';
 import { Edit2, Save, X, Printer } from 'lucide-react';
+import { buildStudentDocumentTitle, printWithDocumentTitle } from '../../utils/printDocumentTitle';
 
 const formatExamName = (name: string) => {
     if (!name) return '';
@@ -132,7 +133,9 @@ export function MarksCard({ studentId, examId, onClose, onUpdate }: MarksCardPro
     };
 
     const handlePrint = () => {
-        window.print();
+        const examLabel = exam?.exam_name ? formatExamName(exam.exam_name) : undefined;
+        const docTitle = buildStudentDocumentTitle('Marks Card', student?.full_name, examLabel);
+        printWithDocumentTitle(docTitle);
     };
 
     const calculateGrade = (marksObtained: number, maxMarks: number = 100): string => {

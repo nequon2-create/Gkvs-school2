@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import {
@@ -14,6 +14,12 @@ import {
     X,
     Check
 } from 'lucide-react';
+import {
+    OfficialReceiptSheet,
+    ReceiptPrintPortal,
+    type OfficialReceiptData,
+    triggerReceiptPrintPortal
+} from '../components/shared/OfficialReceiptSheet';
 import './CreateReceiptPage.css';
 
 interface StudentData {
@@ -74,18 +80,10 @@ const emptyItemBalances: Record<AncillaryKey, ItemBalance> = {
     shoes: { assigned: 0, paid: 0, due: 0 }
 };
 
-const formatDisplayDate = (isoDate: string): string => {
-    if (!isoDate) return '';
-    const parts = isoDate.split('-');
-    if (parts.length === 3) {
-        return `${parts[2]}/${parts[1]}/${parts[0]}`;
-    }
-    return isoDate;
-};
-
 export function CreateReceiptPage() {
     const navigate = useNavigate();
     const [saving, setSaving] = useState(false);
+    const [printedSnapshot, setPrintedSnapshot] = useState<OfficialReceiptData | null>(null);
 
     // Receipt Type: 'academic' vs 'item'
     const [receiptType, setReceiptType] = useState<'academic' | 'item'>('academic');
@@ -226,6 +224,7 @@ export function CreateReceiptPage() {
         const { data } = await supabase
             .from('students')
             .select('*, classes(id, class_name, section), academic_years(id, year_name)')
+            .eq('is_active', true)
             .or(`registration_number.ilike.%${query}%,full_name.ilike.%${query}%`)
             .limit(6);
         setSearchResults(data || []);
@@ -449,10 +448,9 @@ export function CreateReceiptPage() {
         }
     }, [effectiveDisplayPaid]);
 
-    const triggerPrintDialog = () => {
-        window.setTimeout(() => {
-            window.print();
-        }, 280);
+    const triggerPrintDialog = (snapshot: OfficialReceiptData) => {
+        setPrintedSnapshot(snapshot);
+        triggerReceiptPrintPortal(220, snapshot);
     };
 
     const handleSaveAndPrint = async () => {
@@ -464,6 +462,39 @@ export function CreateReceiptPage() {
                 message: 'Please search and select a student or enter the Student Name before issuing a receipt.'
             });
             return;
+        }
+
+        // Prevent creating receipts for deleted or inactive students
+        if (studentInfo.id) {
+            try {
+                const { data: activeCheck, error: activeCheckErr } = await supabase
+                    .from('students')
+                    .select('id, is_active')
+                    .eq('id', studentInfo.id)
+                    .maybeSingle();
+
+                if (activeCheckErr) throw activeCheckErr;
+
+                if (!activeCheck || activeCheck.is_active !== true) {
+                    handleClearSyncedStudent();
+                    setAlertModal({
+                        isOpen: true,
+                        type: 'error',
+                        title: 'Deleted or Inactive Student',
+                        message: 'Cannot create a receipt for a deleted or inactive student. Please search and select an active student.'
+                    });
+                    return;
+                }
+            } catch (checkError: any) {
+                console.error('Error verifying student active status:', checkError);
+                setAlertModal({
+                    isOpen: true,
+                    type: 'error',
+                    title: 'Unable to Verify Student',
+                    message: checkError?.message || 'Could not confirm the student status. Please try again.'
+                });
+                return;
+            }
         }
 
         if (receiptType === 'academic') {
@@ -537,6 +568,22 @@ export function CreateReceiptPage() {
                     if (error) throw error;
                 }
 
+                const savedSnapshot: OfficialReceiptData = {
+                    receiptType: 'academic',
+                    receiptNumber,
+                    receiptDate,
+                    sessionName: studentInfo.academic_year_name || '2026-27',
+                    studentNameDisplay: fullStudentDisplayName || '\u00A0',
+                    rollNumber: studentInfo.roll_number || '-',
+                    className: studentInfo.class_name || 'N/A',
+                    section: studentInfo.section || undefined,
+                    registrationNumber: studentInfo.registration_number || '-',
+                    paymentMode,
+                    feeItems: feeItems.map(item => ({ ...item })),
+                    totalPaid: effectiveAcademicPaid,
+                    rupeesInWords
+                };
+
                 setAlertModal({
                     isOpen: true,
                     type: 'success',
@@ -547,7 +594,7 @@ export function CreateReceiptPage() {
                     details: `${studentInfo.full_name}${studentInfo.class_name ? ` (${studentInfo.class_name})` : ''}`
                 });
 
-                triggerPrintDialog();
+                triggerPrintDialog(savedSnapshot);
                 await fetchReceiptNumbers();
                 if (studentInfo.id && studentInfo.academic_year_id) {
                     await fetchStudentBalances(studentInfo.id, studentInfo.academic_year_id, false);
@@ -645,6 +692,33 @@ export function CreateReceiptPage() {
                     ? `#${createdNumbers[0]}`
                     : `#${createdNumbers[0]} – #${createdNumbers[createdNumbers.length - 1]}`;
 
+            const savedItemSnapshot: OfficialReceiptData = {
+                receiptType: 'item',
+                receiptNumber: seqLabel.replace(/^#/, ''),
+                receiptDate,
+                sessionName: studentInfo.academic_year_name || '2026-27',
+                studentNameDisplay: fullStudentDisplayName || '\u00A0',
+                rollNumber: studentInfo.roll_number || '-',
+                className: studentInfo.class_name || 'N/A',
+                section: studentInfo.section || undefined,
+                registrationNumber: studentInfo.registration_number || '-',
+                paymentMode,
+                ancillaryItems: selectedAncillaryEntries.map(opt => {
+                    const paidAmt = itemRows[opt.key].amount;
+                    const assignedAmt = itemBalances[opt.key].assigned;
+                    return {
+                        key: opt.key,
+                        label_en: opt.label_en,
+                        label_kn: opt.label_kn,
+                        totalAmount: assignedAmt > 0 ? assignedAmt : paidAmt,
+                        paidAmount: paidAmt
+                    };
+                }),
+                totalPaid: itemsPayingTotal,
+                rupeesInWords,
+                remarks: itemRemarks.trim() || undefined
+            };
+
             setAlertModal({
                 isOpen: true,
                 type: 'success',
@@ -660,7 +734,7 @@ export function CreateReceiptPage() {
                     .join(' • ')
             });
 
-            triggerPrintDialog();
+            triggerPrintDialog(savedItemSnapshot);
             await fetchReceiptNumbers();
             if (studentInfo.id && studentInfo.academic_year_id) {
                 await fetchStudentBalances(studentInfo.id, studentInfo.academic_year_id, true);
@@ -688,6 +762,56 @@ export function CreateReceiptPage() {
             ? selectedAncillaryEntries
             : ANCILLARY_OPTIONS.filter(opt => itemRows[opt.key].selected);
 
+    const liveReceiptData: OfficialReceiptData = useMemo(
+        () => ({
+            receiptType,
+            receiptNumber,
+            receiptDate,
+            sessionName: studentInfo.academic_year_name || '2026-27',
+            studentNameDisplay: fullStudentDisplayName || '\u00A0',
+            rollNumber: studentInfo.roll_number || '-',
+            className: studentInfo.class_name || 'N/A',
+            section: studentInfo.section || undefined,
+            registrationNumber: studentInfo.registration_number || '-',
+            paymentMode,
+            feeItems,
+            ancillaryItems: printableItemRows.map(opt => {
+                const paidAmt = itemRows[opt.key].amount;
+                const assignedAmt = itemBalances[opt.key].assigned;
+                return {
+                    key: opt.key,
+                    label_en: opt.label_en,
+                    label_kn: opt.label_kn,
+                    totalAmount: assignedAmt > 0 ? assignedAmt : paidAmt,
+                    paidAmount: paidAmt
+                };
+            }),
+            totalPaid: effectiveDisplayPaid,
+            rupeesInWords,
+            remarks: receiptType === 'item' ? itemRemarks.trim() || undefined : undefined
+        }),
+        [
+            receiptType,
+            receiptNumber,
+            receiptDate,
+            studentInfo,
+            fullStudentDisplayName,
+            paymentMode,
+            feeItems,
+            printableItemRows,
+            itemRows,
+            itemBalances,
+            effectiveDisplayPaid,
+            rupeesInWords,
+            itemRemarks
+        ]
+    );
+
+    const closeAlertModal = () => {
+        setAlertModal(prev => ({ ...prev, isOpen: false }));
+        setPrintedSnapshot(null);
+    };
+
     return (
         <div className="create-receipt-page">
             {/* Apple-Style Color-Coded Popup Modal (Green = Success, Red = Error) */}
@@ -696,7 +820,7 @@ export function CreateReceiptPage() {
                     className="cr-modal-overlay no-print"
                     role="dialog"
                     aria-modal="true"
-                    onClick={() => setAlertModal(prev => ({ ...prev, isOpen: false }))}
+                    onClick={closeAlertModal}
                 >
                     <div
                         className={`cr-modal-card ${alertModal.type}`}
@@ -715,7 +839,7 @@ export function CreateReceiptPage() {
                                 <button
                                     type="button"
                                     className="cr-modal-print-btn"
-                                    onClick={() => window.print()}
+                                    onClick={() => triggerReceiptPrintPortal(0, printedSnapshot || liveReceiptData)}
                                 >
                                     <Printer size={16} />
                                     <span>Print Receipt</span>
@@ -724,7 +848,7 @@ export function CreateReceiptPage() {
                             <button
                                 type="button"
                                 className={`cr-modal-btn ${alertModal.type}`}
-                                onClick={() => setAlertModal(prev => ({ ...prev, isOpen: false }))}
+                                onClick={closeAlertModal}
                             >
                                 {alertModal.type === 'success' ? 'Done' : 'Got It'}
                             </button>
@@ -1209,234 +1333,33 @@ export function CreateReceiptPage() {
                 )}
             </section>
 
-            {/* Live Official Printable Receipt Preview (Single A4 Page Navy & Gold Design) */}
-            <section className="cr-preview-wrapper">
-                <div className="cr-preview-heading no-print">
-                    <h3>Official Printable Receipt Preview</h3>
-                    <span>Formats cleanly onto a single A4 page when printed</span>
+            {/* Live Official Printable Receipt Preview (Unified Left-Half A4 Landscape Format) */}
+            <section className="cr-preview-wrapper no-print">
+                <div className="cr-preview-heading">
+                    <div>
+                        <h3>Official Printable Receipt Preview</h3>
+                        <span>Left-Half A4 Landscape • 136 × 189 mm • Unified Top-Level Print Portal</span>
+                    </div>
+                    <button
+                        type="button"
+                        className="cr-preview-print-pill"
+                        onClick={() => {
+                            setPrintedSnapshot(null);
+                            triggerReceiptPrintPortal(0, liveReceiptData);
+                        }}
+                    >
+                        <Printer size={14} />
+                        <span>Quick Print Preview</span>
+                    </button>
                 </div>
 
                 <div className="receipt-preview-area">
-                    <div className="official-receipt-sheet" id="printable-receipt">
-                        <span className="rc-corner rc-corner-tl" aria-hidden="true">❖</span>
-                        <span className="rc-corner rc-corner-tr" aria-hidden="true">❖</span>
-
-                        {/* Formal Header */}
-                        <div className="rc-header">
-                            <div className="rc-logo-col">
-                                <img src="/logo.jpeg" alt="GKVS School Logo" className="rc-school-logo" />
-                            </div>
-
-                            <div className="rc-title-col">
-                                <div className="rc-trust-line">
-                                    ಅಪ್ಪಾಜಿ ಶಿಕ್ಷಣ ಸಂಸ್ಥೆ (ರಿ.) / Appaji Education Trust (R.)
-                                </div>
-                                <h1 className="rc-school-name-kn">ಗ್ರಾಮೀಣ ಕ್ರೀಡಾ ವಸತಿ ಶಾಲೆ</h1>
-                                <h2 className="rc-school-name-en">GRAMEENA KRIDA VASATI SHALE</h2>
-                                <div className="rc-gold-pill">SHARAN SIRASAGI, KALABURAGI</div>
-                                <div className="rc-navy-pill">
-                                    {receiptType === 'academic'
-                                        ? 'FEE RECEIPT • ಶುಲ್ಕ ರಸೀದಿ'
-                                        : 'ANCILLARY ITEMS RECEIPT • ವಿಶೇಷ ಶುಲ್ಕ ರಸೀದಿ'}
-                                </div>
-                            </div>
-
-                            <div className="rc-emblem-col" aria-hidden="true">
-                                <div className="rc-year-crest">
-                                    <span className="rc-crest-label">SESSION</span>
-                                    <strong className="rc-crest-val">
-                                        {studentInfo.academic_year_name || '2026-27'}
-                                    </strong>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="rc-divider-rule" />
-
-                        {/* Rounded Student Metadata Box */}
-                        <div className="rc-info-box">
-                            <div className="rc-info-row">
-                                <div className="rc-info-cell">
-                                    <span className="rc-info-lbl">Receipt No. :</span>
-                                    <span className="rc-info-val bold">#{receiptNumber}</span>
-                                </div>
-                                <div className="rc-info-cell right">
-                                    <span className="rc-info-lbl">Date :</span>
-                                    <span className="rc-info-val bold">{formatDisplayDate(receiptDate)}</span>
-                                </div>
-                            </div>
-
-                            <div className="rc-info-row">
-                                <div className="rc-info-cell grow">
-                                    <span className="rc-info-lbl">Name :</span>
-                                    <span className="rc-info-val">{fullStudentDisplayName || '\u00A0'}</span>
-                                </div>
-                                <div className="rc-info-cell right">
-                                    <span className="rc-info-lbl">Roll No. :</span>
-                                    <span className="rc-info-val">{studentInfo.roll_number || '-'}</span>
-                                </div>
-                            </div>
-
-                            <div className="rc-info-row">
-                                <div className="rc-info-cell">
-                                    <span className="rc-info-lbl">Class / Std. :</span>
-                                    <span className="rc-info-val">
-                                        {studentInfo.class_name}
-                                        {studentInfo.section ? ` (${studentInfo.section})` : ''}
-                                    </span>
-                                </div>
-                                <div className="rc-info-cell">
-                                    <span className="rc-info-lbl">Reg. No. :</span>
-                                    <span className="rc-info-val">{studentInfo.registration_number || '-'}</span>
-                                </div>
-                                <div className="rc-info-cell right">
-                                    <span className="rc-info-lbl">Mode :</span>
-                                    <span className="rc-info-val">{paymentMode}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Navy Header Table */}
-                        {receiptType === 'academic' ? (
-                            <table className="rc-table">
-                                <thead>
-                                    <tr>
-                                        <th rowSpan={2} style={{ width: '9%' }}>Sl. No.</th>
-                                        <th rowSpan={2} style={{ width: '67%', textAlign: 'left' }}>
-                                            Particulars of Fee / ವಿವರಗಳು
-                                        </th>
-                                        <th colSpan={2} style={{ width: '24%' }}>Amount</th>
-                                    </tr>
-                                    <tr>
-                                        <th style={{ width: '16%' }}>Rs.</th>
-                                        <th style={{ width: '8%' }}>Ps.</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {feeItems.map((item) => {
-                                        const wholeRs = Math.floor(item.amount);
-                                        const paise = Math.round((item.amount - wholeRs) * 100);
-                                        return (
-                                            <tr key={item.id}>
-                                                <td className="rc-td-center">
-                                                    {String(item.id).padStart(2, '0')}.
-                                                </td>
-                                                <td className="rc-td-label">
-                                                    <span>{item.label_en}</span>
-                                                    <span className="rc-kn-inline"> / {item.label_kn}</span>
-                                                </td>
-                                                <td className="rc-td-num">
-                                                    {item.amount > 0 ? wholeRs.toLocaleString('en-IN') : ''}
-                                                </td>
-                                                <td className="rc-td-num">
-                                                    {item.amount > 0 ? String(paise).padStart(2, '0') : ''}
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td colSpan={2} className="rc-total-label">
-                                            TOTAL ({paymentMode.toUpperCase()})
-                                        </td>
-                                        <td className="rc-total-num">
-                                            {Math.floor(effectiveAcademicPaid).toLocaleString('en-IN')}
-                                        </td>
-                                        <td className="rc-total-num">
-                                            {String(
-                                                Math.round((effectiveAcademicPaid - Math.floor(effectiveAcademicPaid)) * 100)
-                                            ).padStart(2, '0')}
-                                        </td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        ) : (
-                            <table className="rc-table">
-                                <thead>
-                                    <tr>
-                                        <th style={{ width: '9%' }}>Sl.</th>
-                                        <th style={{ width: '55%', textAlign: 'left' }}>
-                                            Item / Service Particulars
-                                        </th>
-                                        <th style={{ width: '18%', textAlign: 'right' }}>Total (₹)</th>
-                                        <th style={{ width: '18%', textAlign: 'right' }}>Paid (₹)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {printableItemRows.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={4} className="rc-td-center rc-empty-row">
-                                                Select items above to preview particulars
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        printableItemRows.map((opt, index) => {
-                                            const paidAmt = itemRows[opt.key].amount;
-                                            const assignedAmt = itemBalances[opt.key].assigned;
-                                            const rowTotal = assignedAmt > 0 ? assignedAmt : paidAmt;
-                                            return (
-                                                <tr key={opt.key}>
-                                                    <td className="rc-td-center">
-                                                        {String(index + 1).padStart(2, '0')}.
-                                                    </td>
-                                                    <td className="rc-td-label">
-                                                        <span>{opt.label_en}</span>
-                                                        <span className="rc-kn-inline"> / {opt.label_kn}</span>
-                                                    </td>
-                                                    <td className="rc-td-num">
-                                                        {rowTotal > 0 ? `₹${rowTotal.toLocaleString('en-IN')}` : '-'}
-                                                    </td>
-                                                    <td className="rc-td-num">
-                                                        {paidAmt > 0 ? `₹${paidAmt.toLocaleString('en-IN')}` : '-'}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td colSpan={3} className="rc-total-label">
-                                            TOTAL PAID NOW
-                                        </td>
-                                        <td className="rc-total-num">
-                                            ₹{itemsPayingTotal.toLocaleString('en-IN')}
-                                        </td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        )}
-
-                        {receiptType === 'item' && itemRemarks.trim() && (
-                            <div className="rc-words-row">
-                                <span className="rc-words-pill">Remarks :</span>
-                                <span className="rc-words-val">{itemRemarks}</span>
-                            </div>
-                        )}
-
-                        <div className="rc-words-row">
-                            <span className="rc-words-pill">Rupees in words :</span>
-                            <span className="rc-words-val">{rupeesInWords || '\u00A0'}</span>
-                        </div>
-
-                        <div className="rc-footer-signatures">
-                            <div className="rc-parent-sign-box">Parents Signature</div>
-
-                            <div className="rc-seal-circle" aria-hidden="true">
-                                <span>GKVS</span>
-                                <small>SHARAN SIRASAGI</small>
-                            </div>
-
-                            <div className="rc-auth-sign">
-                                <div className="rc-sign-line" />
-                                <strong>Signature</strong>
-                                <span>(Principal / Authorised Signatory)</span>
-                            </div>
-                        </div>
-                    </div>
+                    <OfficialReceiptSheet data={liveReceiptData} variant="preview" />
                 </div>
             </section>
+
+            {/* Unified Top-Level Body Print Portal */}
+            <ReceiptPrintPortal data={printedSnapshot || liveReceiptData} />
         </div>
     );
 }

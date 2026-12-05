@@ -1,0 +1,680 @@
+/* ==========================================================================
+   GKVS Official Receipt Sheet & Unified Half-A4 Landscape Print Portal
+   Design: GKVS Navy (#0F3460) & Gold (#C89B3C) + Apple Print-Ready Chrome
+   ========================================================================== */
+
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   SCREEN PREVIEW (Crisp 1:1 Half-A4 Landscape Card Proportions)
+   ========================================================================== */
+.ors-sheet {
+    position: relative;
+    background: #ffffff;
+    border: 2.5px solid #0f3460;
+    border-radius: 4px;
+    padding: 4px;
+    color: #0f172a;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, 'Noto Sans Kannada', sans-serif;
+    overflow: hidden;
+}
+
+.ors-sheet--preview {
+    width: 100%;
+    max-width: 536px;
+    margin: 0 auto;
+    box-shadow:
+        0 20px 50px rgba(15, 23, 42, 0.14),
+        0 4px 12px rgba(15, 52, 96, 0.08);
+}
+
+.ors-inner-frame {
+    position: relative;
+    border: 1px solid #c89b3c;
+    padding: 12px 14px 10px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+}
+
+.ors-corner {
+    position: absolute;
+    top: 4px;
+    font-size: 10px;
+    color: #c89b3c;
+    line-height: 1;
+}
+
+.ors-corner-tl {
+    left: 6px;
+}
+
+.ors-corner-tr {
+    right: 6px;
+}
+
+.ors-cancelled-stamp {
+    position: absolute;
+    top: 47%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-18deg);
+    padding: 6px 18px;
+    border: 3px solid rgba(220, 38, 38, 0.72);
+    border-radius: 8px;
+    color: rgba(220, 38, 38, 0.72);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    pointer-events: none;
+    z-index: 4;
+    background: rgba(255, 255, 255, 0.65);
+}
+
+/* Header */
+.ors-header {
+    display: grid;
+    grid-template-columns: 46px 1fr 46px;
+    align-items: center;
+    gap: 8px;
+    background: linear-gradient(180deg, #fffbf2 0%, #ffffff 100%);
+    padding: 6px 6px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(200, 155, 60, 0.35);
+}
+
+.ors-logo-col {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.ors-school-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1.5px solid #c89b3c;
+    background: #ffffff;
+}
+
+.ors-title-col {
+    text-align: center;
+    min-width: 0;
+}
+
+.ors-trust-line {
+    font-size: 8.5px;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 1px;
+    letter-spacing: -0.01em;
+}
+
+.ors-school-name-kn {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #0f3460;
+    margin: 0;
+    line-height: 1.25;
+}
+
+.ors-school-name-en {
+    font-size: 11px;
+    font-weight: 800;
+    color: #0f3460;
+    letter-spacing: 0.04em;
+    margin: 1px 0 4px 0;
+    line-height: 1.15;
+}
+
+.ors-pill-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+}
+
+.ors-gold-pill {
+    display: inline-block;
+    background: #c89b3c;
+    color: #ffffff;
+    font-size: 7.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 2px 9px;
+    border-radius: 999px;
+}
+
+.ors-navy-pill {
+    display: inline-block;
+    background: #0f3460;
+    color: #ffffff;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 11px;
+    border-radius: 999px;
+}
+
+.ors-emblem-col {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.ors-year-crest {
+    width: 46px;
+    height: 46px;
+    border-radius: 9px;
+    border: 1.5px solid #0f3460;
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.ors-crest-label {
+    font-size: 6.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #c89b3c;
+}
+
+.ors-crest-val {
+    font-size: 9px;
+    font-weight: 800;
+    color: #0f3460;
+    margin-top: 1px;
+}
+
+.ors-divider-rule {
+    height: 1.5px;
+    background: linear-gradient(90deg, transparent, #c89b3c 18%, #0f3460 50%, #c89b3c 82%, transparent);
+    margin: 7px 0;
+}
+
+/* Student Metadata Box */
+.ors-info-box {
+    border: 1.2px solid #cbd5e1;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 8px;
+}
+
+.ors-info-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.ors-info-row:last-child {
+    border-bottom: none;
+}
+
+.ors-info-cell {
+    padding: 4px 8px;
+    font-size: 10px;
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+}
+
+.ors-info-cell.grow {
+    flex: 1;
+}
+
+.ors-info-cell.right {
+    margin-left: auto;
+    border-left: 1px solid #e2e8f0;
+}
+
+.ors-info-lbl {
+    color: #64748b;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ors-info-val {
+    color: #0f172a;
+    font-weight: 600;
+    word-break: break-word;
+}
+
+.ors-info-val.bold,
+.ors-info-val.bold-name {
+    color: #0f3460;
+    font-weight: 800;
+}
+
+/* Particulars Table */
+.ors-table-wrap {
+    width: 100%;
+}
+
+.ors-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5px;
+}
+
+.ors-table thead th {
+    background: #0f3460;
+    color: #ffffff;
+    font-weight: 700;
+    padding: 4px 6px;
+    border: 1px solid #0b2647;
+    text-align: center;
+    line-height: 1.2;
+}
+
+.ors-table tbody td {
+    padding: 3.5px 6px;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+    line-height: 1.2;
+}
+
+.ors-table tbody tr:nth-child(even) {
+    background: #f8fafc;
+}
+
+.ors-td-center {
+    text-align: center;
+    font-weight: 600;
+    color: #475569;
+}
+
+.ors-td-label {
+    font-weight: 600;
+}
+
+.ors-kn-inline {
+    font-weight: 500;
+    color: #475569;
+    font-size: 8.5px;
+}
+
+.ors-td-num {
+    text-align: right;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.ors-empty-row {
+    padding: 14px 8px !important;
+    color: #64748b !important;
+    font-style: italic;
+}
+
+.ors-table tfoot td {
+    background: #fffbeb;
+    border: 1.2px solid #0f3460;
+    padding: 5px 6px;
+    font-weight: 800;
+    color: #0f3460;
+    font-size: 10px;
+}
+
+.ors-total-label {
+    text-align: right;
+    letter-spacing: 0.03em;
+}
+
+.ors-total-num {
+    text-align: right;
+    font-size: 11px !important;
+}
+
+/* Bottom Section (Words, Mode, Signatures) */
+.ors-bottom-group {
+    margin-top: auto;
+    padding-top: 8px;
+}
+
+.ors-words-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+    padding-bottom: 3px;
+    border-bottom: 1px dotted #cbd5e1;
+}
+
+.ors-words-pill {
+    background: #eef2ff;
+    color: #0f3460;
+    border: 1px solid #c7d2fe;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 8.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ors-words-val {
+    font-size: 9.5px;
+    font-weight: 700;
+    font-style: italic;
+    color: #0f3460;
+}
+
+.ors-mode-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9.5px;
+    color: #334155;
+    margin-top: 2px;
+}
+
+.ors-mode-lbl {
+    font-weight: 600;
+    color: #64748b;
+}
+
+.ors-mode-val {
+    color: #0f3460;
+    font-weight: 800;
+}
+
+/* Footer Signatures */
+.ors-footer-signatures {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 2px;
+}
+
+.ors-parent-sign-box {
+    border: 1px solid #94a3b8;
+    border-radius: 5px;
+    padding: 4px 10px;
+    font-size: 9px;
+    font-weight: 600;
+    color: #334155;
+    white-space: nowrap;
+}
+
+.ors-seal-circle {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1.4px dashed #4338ca;
+    color: #4338ca;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-weight: 800;
+    opacity: 0.72;
+    flex-shrink: 0;
+}
+
+.ors-seal-circle span {
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+}
+
+.ors-seal-circle small {
+    font-size: 5.5px;
+    margin-top: 1px;
+}
+
+.ors-auth-sign {
+    text-align: center;
+    width: 145px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.ors-sign-line {
+    width: 100%;
+    border-top: 1.4px solid #0f3460;
+    margin-bottom: 3px;
+}
+
+.ors-auth-sign strong {
+    font-size: 9.5px;
+    color: #0f3460;
+}
+
+.ors-auth-sign span {
+    font-size: 7.5px;
+    color: #475569;
+}
+
+/* Top-level Print Portal is invisible on screen */
+.gkvs-print-portal-root {
+    display: none;
+}
+
+@media (max-width: 560px) {
+    .ors-header {
+        grid-template-columns: 38px 1fr 38px;
+        gap: 6px;
+    }
+    .ors-school-logo,
+    .ors-year-crest {
+        width: 38px;
+        height: 38px;
+    }
+    .ors-auth-sign {
+        width: 118px;
+    }
+}
+
+/* ==========================================================================
+   PRINT MEDIA: Unified Top-Level Portal -> Left-Half A4 Landscape (0 Clipping)
+   ========================================================================== */
+@page gkvs-receipt-landscape {
+    size: A4 landscape;
+    margin: 6mm;
+}
+
+@media print {
+    html:has(body.printing-gkvs-receipt),
+    html:has(> body > .gkvs-print-portal-root),
+    body.printing-gkvs-receipt,
+    body:has(> .gkvs-print-portal-root) {
+        page: gkvs-receipt-landscape;
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    /* Hide entire app layout & modals when printing via portal */
+    body.printing-gkvs-receipt > *:not(.gkvs-print-portal-root),
+    body:has(> .gkvs-print-portal-root) > *:not(.gkvs-print-portal-root) {
+        display: none !important;
+    }
+
+    .gkvs-print-portal-root {
+        display: block !important;
+        page: gkvs-receipt-landscape;
+        width: 281mm !important;
+        height: 192mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        overflow: hidden !important;
+    }
+
+    .gkvs-print-half-a4-canvas {
+        width: 100% !important;
+        height: 100% !important;
+        display: flex !important;
+        justify-content: flex-start !important;
+        align-items: flex-start !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Exact Left-Half A4 Landscape Geometry (136mm <= half of 285mm printable width) */
+    .ors-sheet--print {
+        width: 136mm !important;
+        max-width: 136mm !important;
+        min-height: 186mm !important;
+        max-height: 191mm !important;
+        height: 189mm !important;
+        margin: 0 !important;
+        padding: 1.5mm !important;
+        border-width: 2px !important;
+        border-radius: 3px !important;
+        box-shadow: none !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    .ors-sheet--print .ors-inner-frame {
+        flex: 1 !important;
+        height: 100% !important;
+        padding: 2.5mm 3mm 2.5mm !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    .ors-sheet--print .ors-header {
+        grid-template-columns: 36px 1fr 38px !important;
+        gap: 5px !important;
+        padding: 4px 5px 5px !important;
+    }
+
+    .ors-sheet--print .ors-school-logo,
+    .ors-sheet--print .ors-year-crest {
+        width: 36px !important;
+        height: 36px !important;
+    }
+
+    .ors-sheet--print .ors-trust-line {
+        font-size: 7px !important;
+    }
+
+    .ors-sheet--print .ors-school-name-kn {
+        font-size: 11px !important;
+    }
+
+    .ors-sheet--print .ors-school-name-en {
+        font-size: 9px !important;
+        margin-bottom: 2.5px !important;
+    }
+
+    .ors-sheet--print .ors-gold-pill {
+        font-size: 6.3px !important;
+        padding: 1.5px 7px !important;
+    }
+
+    .ors-sheet--print .ors-navy-pill {
+        font-size: 6.6px !important;
+        padding: 1.5px 9px !important;
+    }
+
+    .ors-sheet--print .ors-divider-rule {
+        margin: 4px 0 !important;
+    }
+
+    .ors-sheet--print .ors-info-box {
+        margin-bottom: 5px !important;
+    }
+
+    .ors-sheet--print .ors-info-cell {
+        padding: 2.5px 6px !important;
+        font-size: 8.2px !important;
+    }
+
+    .ors-sheet--print .ors-table {
+        font-size: 7.8px !important;
+    }
+
+    .ors-sheet--print .ors-table thead th {
+        padding: 2.5px 4px !important;
+        font-size: 7.8px !important;
+    }
+
+    .ors-sheet--print .ors-table tbody td {
+        padding: 2.1px 4.5px !important;
+        line-height: 1.15 !important;
+    }
+
+    .ors-sheet--print .ors-table--item tbody td {
+        padding: 4px 6px !important;
+        font-size: 8.4px !important;
+    }
+
+    .ors-sheet--print .ors-kn-inline {
+        font-size: 7px !important;
+    }
+
+    .ors-sheet--print .ors-table tfoot td {
+        padding: 3.5px 5px !important;
+        font-size: 8.4px !important;
+    }
+
+    .ors-sheet--print .ors-total-num {
+        font-size: 9px !important;
+    }
+
+    .ors-sheet--print .ors-bottom-group {
+        margin-top: auto !important;
+        padding-top: 5px !important;
+    }
+
+    .ors-sheet--print .ors-words-row {
+        margin-bottom: 3.5px !important;
+        padding-bottom: 2.5px !important;
+    }
+
+    .ors-sheet--print .ors-words-pill {
+        font-size: 7.2px !important;
+        padding: 1.5px 6px !important;
+    }
+
+    .ors-sheet--print .ors-words-val {
+        font-size: 8px !important;
+    }
+
+    .ors-sheet--print .ors-mode-bar {
+        font-size: 8px !important;
+    }
+
+    .ors-sheet--print .ors-footer-signatures {
+        margin-top: 7px !important;
+    }
+
+    .ors-sheet--print .ors-parent-sign-box {
+        padding: 3px 8px !important;
+        font-size: 7.8px !important;
+    }
+
+    .ors-sheet--print .ors-seal-circle {
+        width: 40px !important;
+        height: 40px !important;
+    }
+
+    .ors-sheet--print .ors-auth-sign {
+        width: 122px !important;
+    }
+
+    .ors-sheet--print .ors-auth-sign strong {
+        font-size: 8.2px !important;
+    }
+
+    .ors-sheet--print .ors-auth-sign span {
+        font-size: 6.5px !important;
+    }
+}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
+import { buildStudentDocumentTitle, printWithDocumentTitle } from '../utils/printDocumentTitle';
 import {
     Trophy,
     GraduationCap,
@@ -251,7 +252,13 @@ export function CertificationPage() {
             showToast('error', 'Please select or enter a Student Name first.');
             return;
         }
-        window.print();
+        const tplMeta = CERTIFICATE_TEMPLATES.find(t => t.id === selectedType);
+        const docTitle = buildStudentDocumentTitle(
+            tplMeta?.title || 'Certificate',
+            form.studentName,
+            form.certificateNo
+        );
+        printWithDocumentTitle(docTitle);
     };
 
     const updateField = <K extends keyof CertificateForm>(key: K, value: CertificateForm[K]) => {

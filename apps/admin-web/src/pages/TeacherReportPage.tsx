@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { BackButton } from '../components/common';
 import { supabase } from '../lib/supabase';
+import { buildStudentDocumentTitle, printWithDocumentTitle } from '../utils/printDocumentTitle';
 
 interface Teacher {
     id: string;
@@ -73,7 +74,8 @@ export function TeacherReportPage() {
     };
 
     const handlePrint = () => {
-        window.print();
+        const docTitle = buildStudentDocumentTitle('Teacher Report', teacher?.full_name);
+        printWithDocumentTitle(docTitle);
     };
 
     if (loading) return <div>Loading Teacher Profile...</div>;

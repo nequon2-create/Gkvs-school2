@@ -12,18 +12,6 @@ interface SubjectSchedule {
     schedule_id?: string;
 }
 
-const getExamDayLabel = (isoDate: string): { day: string; isSunday: boolean } => {
-    if (!isoDate) return { day: '', isSunday: false };
-    const parts = isoDate.split('T')[0].split('-');
-    if (parts.length !== 3) return { day: '', isSunday: false };
-    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    if (Number.isNaN(d.getTime())) return { day: '', isSunday: false };
-    return {
-        day: d.toLocaleDateString('en-US', { weekday: 'long' }),
-        isSunday: d.getDay() === 0
-    };
-};
-
 interface EditExamModalProps {
     examId: string;
     onClose: () => void;
@@ -254,8 +242,8 @@ export function EditExamModal({ examId, onClose, onSuccess }: EditExamModalProps
                 style={{
                     background: '#FFFFFF',
                     borderRadius: '24px',
-                    padding: '36px',
-                    maxWidth: '760px',
+                    padding: '32px',
+                    maxWidth: '880px',
                     width: '100%',
                     maxHeight: '90vh',
                     overflowY: 'auto',
@@ -426,19 +414,18 @@ export function EditExamModal({ examId, onClose, onSuccess }: EditExamModalProps
                             <div
                                 key={schedule.subject_id}
                                 style={{
-                                    padding: '16px',
+                                    padding: '14px 16px',
                                     background: schedule.selected ? 'rgba(0, 113, 227, 0.04)' : '#F5F5F7',
                                     borderRadius: '16px',
                                     marginBottom: '12px',
                                     border: schedule.selected ? '1.5px solid #0071E3' : '1.5px solid transparent',
                                     display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    gap: '16px',
+                                    flexDirection: 'column',
+                                    gap: '12px',
                                     transition: 'all 0.2s ease',
                                 }}
                             >
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', flex: 1 }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                                     <input
                                         type="checkbox"
                                         checked={schedule.selected}
@@ -452,35 +439,18 @@ export function EditExamModal({ examId, onClose, onSuccess }: EditExamModalProps
                                             cursor: 'pointer',
                                         }}
                                     />
-                                    <div>
-                                        <div style={{ fontSize: '15px', fontWeight: '600', color: '#1D1D1F', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                            <span>{schedule.subject_name}</span>
-                                            {schedule.selected && schedule.date && (() => {
-                                                const { day, isSunday } = getExamDayLabel(schedule.date);
-                                                return day ? (
-                                                    <span
-                                                        style={{
-                                                            fontSize: '11.5px',
-                                                            fontWeight: '700',
-                                                            padding: '2px 9px',
-                                                            borderRadius: '999px',
-                                                            background: isSunday ? '#FEE2E2' : '#EFF6FF',
-                                                            color: isSunday ? '#DC2626' : '#0071E3',
-                                                        }}
-                                                    >
-                                                        {day}
-                                                    </span>
-                                                ) : null;
-                                            })()}
-                                        </div>
-                                        <div style={{ fontSize: '12px', color: '#86868B' }}>
+                                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
+                                        <span style={{ fontSize: '15px', fontWeight: '700', color: '#1D1D1F' }}>
+                                            {schedule.subject_name}
+                                        </span>
+                                        <span style={{ fontSize: '12px', color: '#86868B' }}>
                                             {schedule.selected ? 'Scheduled' : 'Excluded from exam'}
-                                        </div>
+                                        </span>
                                     </div>
                                 </label>
 
                                 {schedule.selected && (
-                                    <div style={{ width: '280px' }}>
+                                    <div style={{ paddingLeft: '32px' }}>
                                         <AppleDateTimePicker
                                             dateValue={schedule.date}
                                             timeValue={schedule.time}
