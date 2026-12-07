@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { usePhotoLightbox } from '../context/PhotoLightboxContext';
 import { UploadMarksModal } from '../components/marks/UploadMarksModal';
 import { MarksCard } from '../components/marks/MarksCard';
+import { getKarnatakaGradeInfo, getKarnatakaPercentage } from '../utils/karnatakaBoard';
 
 const CLASS_COLORS = [
     'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -395,12 +396,7 @@ export function MarksPage() {
     const getRowGrade = (obtainedStr: string, maxMarks: number): string => {
         const obtained = parseFloat(obtainedStr);
         if (isNaN(obtained) || maxMarks <= 0) return '-';
-        const percentage = (obtained / maxMarks) * 100;
-        if (percentage >= 90) return 'A+';
-        if (percentage >= 70) return 'A';
-        if (percentage >= 50) return 'B+';
-        if (percentage >= 30) return 'B';
-        return 'C';
+        return getKarnatakaGradeInfo(obtained, maxMarks).grade;
     };
 
     const handleMarkChange = (studentId: string, subjectId: string, value: string) => {
@@ -580,6 +576,8 @@ export function MarksPage() {
                             subject_id: subject.id,
                             marks_obtained: marksObtained,
                             max_marks: maxMarks,
+                            percentage: getKarnatakaPercentage(marksObtained, maxMarks),
+                            grade: getKarnatakaGradeInfo(marksObtained, maxMarks).grade,
                             remarks: studentRemarks
                         });
                     }
@@ -597,6 +595,7 @@ export function MarksPage() {
             alert(publish ? 'Marks successfully published!' : 'Marks draft saved successfully!');
 
             await fetchWorkspaceExams(selectedClass, workspaceYear);
+            fetchAllStudents();
             if (!existingExam) {
                 setWorkspaceExam(examId);
             }
@@ -604,6 +603,43 @@ export function MarksPage() {
         } catch (err) {
             console.error('Error saving marks:', err);
             alert('Failed to save marks.');
+        } finally {
+            setSavingWorkspace(false);
+        }
+    };
+
+    const handleDeleteWorkspaceExamMarks = async () => {
+        if (!selectedClass) return;
+        const examTitle = isCustomExam ? customExamName.trim() : workspaceExam;
+        const existingExam = workspaceExams.find(e => e.id === workspaceExam || e.exam_name === examTitle);
+        if (!existingExam) {
+            alert('No saved exam marks found in the database for this selection.');
+            return;
+        }
+        if (!window.confirm(`Permanently delete ALL saved marks for "${existingExam.exam_name}" in this class? This removes them from Student Profiles, App History, Report Cards, and Leaderboard.`)) {
+            return;
+        }
+
+        setSavingWorkspace(true);
+        try {
+            const { error: delErr } = await supabase
+                .from('marks')
+                .delete()
+                .eq('exam_id', existingExam.id);
+            if (delErr) throw delErr;
+
+            await supabase.from('exams').delete().eq('id', existingExam.id);
+
+            setGridMarks({});
+            setGridRemarks({});
+            setIsSheetGenerated(false);
+            setWorkspaceExam('');
+            await fetchWorkspaceExams(selectedClass, workspaceYear);
+            fetchAllStudents();
+            alert(`Deleted "${existingExam.exam_name}" marks from all places.`);
+        } catch (err) {
+            console.error('Error deleting workspace exam marks:', err);
+            alert('Failed to delete exam marks.');
         } finally {
             setSavingWorkspace(false);
         }
@@ -729,12 +765,12 @@ export function MarksPage() {
                                     }}
                                 >
                                     <option value="">Select Exam</option>
-                                    {workspaceExams.filter((ex) => !ex.is_published).map((ex) => (
+                                    {workspaceExams.map((ex) => (
                                         <option key={ex.id} value={ex.id}>
-                                            {ex.exam_name} (Draft)
+                                            {ex.exam_name} ({ex.is_published ? 'Published' : 'Draft'})
                                         </option>
                                     ))}
-                                    {['F1', 'F2', 'F3', 'F4', 'S1', 'S2', 'FA1', 'FA2', 'FA3', 'FA4', 'SA1', 'SA2'].map((name) => {
+                                    {['FA1', 'FA2', 'SA1', 'FA3', 'FA4', 'SA2'].map((name) => {
                                         const exists = workspaceExams.some(
                                             (e) =>
                                                 e.exam_name.trim().toUpperCase() === name ||
@@ -1181,7 +1217,23 @@ export function MarksPage() {
                                     Cancel
                                 </button>
                                 
-                                <div style={{ display: 'flex', gap: '12px' }}>
+                                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                                    <button
+                                        onClick={handleDeleteWorkspaceExamMarks}
+                                        disabled={savingWorkspace}
+                                        style={{
+                                            padding: '12px 20px',
+                                            background: '#FEF2F2',
+                                            border: '1px solid #FECACA',
+                                            color: '#DC2626',
+                                            borderRadius: '10px',
+                                            fontSize: '15px',
+                                            fontWeight: '600',
+                                            cursor: savingWorkspace ? 'not-allowed' : 'pointer'
+                                        }}
+                                    >
+                                        🗑️ Delete Exam Marks
+                                    </button>
                                     <button
                                         onClick={() => handleSaveWorkspace(false)}
                                         disabled={savingWorkspace}

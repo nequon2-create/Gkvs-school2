@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
     View,
     Text,
@@ -11,11 +11,14 @@ import {
     Image,
     KeyboardAvoidingView,
     Platform,
-    RefreshControl
+    RefreshControl,
+    Keyboard
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
+import { formatLocalDate } from '../../utils/dateUtils';
+import { getKarnatakaGradeInfo, getKarnatakaPercentage } from '../../utils/karnatakaBoard';
 
 interface SchoolClass {
     id: string;
@@ -52,7 +55,7 @@ interface ExistingExam {
     exam_date: string;
 }
 
-const PRESET_EXAMS = ['FA1', 'FA2', 'FA3', 'FA4', 'Midterm', 'Final'];
+const PRESET_EXAMS = ['FA1', 'FA2', 'SA1', 'FA3', 'FA4', 'SA2'];
 
 export default function TeacherMarksScreen() {
     // Selection state
@@ -70,20 +73,59 @@ export default function TeacherMarksScreen() {
 
     // Subject & Max marks states
     const [subjects, setSubjects] = useState<Subject[]>([]);
-    const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+    const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
     const [maxMarks, setMaxMarks] = useState<string>('100');
+    const [subjectMaxMarksMap, setSubjectMaxMarksMap] = useState<Record<string, string>>({});
 
     // Sheet states
     const [students, setStudents] = useState<StudentItem[]>([]);
-    const [marksMap, setMarksMap] = useState<Record<string, string>>({}); // student_id -> marks string
-    const [remarksMap, setRemarksMap] = useState<Record<string, string>>({}); // student_id -> remarks string
+    const [marksMap, setMarksMap] = useState<Record<string, string>>({}); // `${studentId}::${subjectId}` -> marks string
+    const [remarksMap, setRemarksMap] = useState<Record<string, string>>({}); // `${studentId}::${subjectId}` -> remarks string
     const [isSheetGenerated, setIsSheetGenerated] = useState<boolean>(false);
-    
+
+    // Keyboard & scroll tracking
+    const [keyboardHeight, setKeyboardHeight] = useState<number>(0);
+    const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+    const sheetYRef = useRef<number>(0);
+    const studentCardYRef = useRef<Record<string, number>>({});
+    const subjectRowYRef = useRef<Record<string, number>>({});
+
     // Loading states
     const [loadingInit, setLoadingInit] = useState<boolean>(true);
     const [loadingSheet, setLoadingSheet] = useState<boolean>(false);
     const [saving, setSaving] = useState<boolean>(false);
     const [refreshing, setRefreshing] = useState<boolean>(false);
+
+    const cellKey = (studentId: string, subjectId: string) => `${studentId}::${subjectId}`;
+
+    useEffect(() => {
+        const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+        const showSub = Keyboard.addListener(showEvent, (e) => {
+            setKeyboardHeight(e.endCoordinates?.height || 280);
+        });
+        const hideSub = Keyboard.addListener(hideEvent, () => {
+            setKeyboardHeight(0);
+        });
+        return () => {
+            showSub.remove();
+            hideSub.remove();
+        };
+    }, []);
+
+    const scrollToInput = (studentId: string, subjectId: string) => {
+        const key = cellKey(studentId, subjectId);
+        const targetY =
+            sheetYRef.current +
+            (studentCardYRef.current[studentId] || 0) +
+            (subjectRowYRef.current[key] || 0);
+        setTimeout(() => {
+            scrollRef.current?.scrollTo({
+                y: Math.max(0, targetY - 100),
+                animated: true,
+            });
+        }, 140);
+    };
 
     useEffect(() => {
         loadInitialData();
@@ -158,23 +200,45 @@ export default function TeacherMarksScreen() {
                 .order('subject_name');
 
             if (error) throw error;
-            // Deduplicate by name
-            const unique: Subject[] = [];
-            const seen = new Set<string>();
+            // Deduplicate by subject name, preferring class-specific entries over global (class_id: null)
+            const byName = new Map<string, Subject>();
             (data || []).forEach(sub => {
                 const key = sub.subject_name.trim().toLowerCase();
-                if (!seen.has(key)) {
-                    seen.add(key);
-                    unique.push(sub);
+                const existing = byName.get(key);
+                if (!existing || (sub.class_id === classId && existing.class_id !== classId)) {
+                    byName.set(key, sub);
                 }
             });
+            const unique = Array.from(byName.values());
 
             setSubjects(unique);
-            if (unique.length > 0) {
-                setSelectedSubjectId(unique[0].id);
-            }
+            setSelectedSubjectIds(unique.length > 0 ? [unique[0].id] : []);
         } catch (err) {
             console.error('Error fetching subjects:', err);
+        }
+    };
+
+    const toggleSubject = (subjectId: string) => {
+        setSelectedSubjectIds(prev => {
+            const exists = prev.includes(subjectId);
+            if (exists) {
+                return prev.filter(id => id !== subjectId);
+            }
+            return [...prev, subjectId];
+        });
+        if (isSheetGenerated) {
+            setIsSheetGenerated(false);
+        }
+    };
+
+    const handleToggleSelectAllSubjects = () => {
+        if (selectedSubjectIds.length === subjects.length) {
+            setSelectedSubjectIds([]);
+        } else {
+            setSelectedSubjectIds(subjects.map(s => s.id));
+        }
+        if (isSheetGenerated) {
+            setIsSheetGenerated(false);
         }
     };
 
@@ -187,8 +251,8 @@ export default function TeacherMarksScreen() {
             Alert.alert('Select Academic Year', 'Please select an academic year.');
             return;
         }
-        if (!selectedSubjectId) {
-            Alert.alert('Select Subject', 'Please select a subject.');
+        if (selectedSubjectIds.length === 0) {
+            Alert.alert('Select Subjects', 'Please select at least one subject.');
             return;
         }
         const numericMax = parseFloat(maxMarks);
@@ -205,12 +269,12 @@ export default function TeacherMarksScreen() {
 
         setLoadingSheet(true);
         try {
-            // 1. Fetch Students of this class
+            // 1. Fetch Students of this class (include students with matching year or unset year)
             const { data: studentsData, error: stuError } = await supabase
                 .from('students')
                 .select('id, full_name, registration_number, roll_number, photo_url')
                 .eq('class_id', selectedClassId)
-                .eq('academic_year_id', selectedYearId)
+                .or(`academic_year_id.eq.${selectedYearId},academic_year_id.is.null`)
                 .eq('is_active', true)
                 .order('roll_number', { ascending: true })
                 .order('full_name', { ascending: true });
@@ -232,33 +296,47 @@ export default function TeacherMarksScreen() {
             let currentExamId = existing?.id || null;
             setSelectedExamId(currentExamId);
 
-            // 3. If exam exists, fetch existing marks for this subject
+            // 3. If exam exists, fetch existing marks across all selected subjects
             const newMarksMap: Record<string, string> = {};
             const newRemarksMap: Record<string, string> = {};
+
+            const getSubjectMax = (subjectId: string) => {
+                const raw = subjectMaxMarksMap[subjectId] ?? maxMarks;
+                const val = parseFloat(raw);
+                return !isNaN(val) && val > 0 ? val : (parseFloat(maxMarks) || 100);
+            };
+
+            const newSubjectMaxMap: Record<string, string> = {};
+            selectedSubjectIds.forEach((subId) => {
+                newSubjectMaxMap[subId] = String(parseFloat(maxMarks) || 100);
+            });
 
             if (currentExamId) {
                 const { data: marksData, error: marksError } = await supabase
                     .from('marks')
-                    .select('student_id, marks_obtained, max_marks, remarks')
+                    .select('student_id, subject_id, marks_obtained, max_marks, remarks')
                     .eq('exam_id', currentExamId)
-                    .eq('subject_id', selectedSubjectId);
+                    .in('subject_id', selectedSubjectIds);
 
                 if (!marksError && marksData) {
                     marksData.forEach(m => {
-                        if (m.student_id) {
-                            newMarksMap[m.student_id] = m.marks_obtained !== null && m.marks_obtained !== undefined ? String(m.marks_obtained) : '';
-                            newRemarksMap[m.student_id] = m.remarks || '';
-                            if (m.max_marks && String(m.max_marks) !== maxMarks) {
-                                setMaxMarks(String(m.max_marks));
+                        if (m.student_id && m.subject_id) {
+                            const key = cellKey(m.student_id, m.subject_id);
+                            newMarksMap[key] = m.marks_obtained !== null && m.marks_obtained !== undefined ? String(m.marks_obtained) : '';
+                            newRemarksMap[key] = m.remarks || '';
+                            if (m.max_marks && Number(m.max_marks) > 0) {
+                                newSubjectMaxMap[m.subject_id] = String(m.max_marks);
                             }
                         }
                     });
                 }
             }
 
+            setSubjectMaxMarksMap(newSubjectMaxMap);
             setMarksMap(newMarksMap);
             setRemarksMap(newRemarksMap);
             setIsSheetGenerated(true);
+            void getSubjectMax;
         } catch (err) {
             console.error('Error generating sheet:', err);
             Alert.alert('Error', 'Failed to generate sheet. Please try again.');
@@ -266,6 +344,10 @@ export default function TeacherMarksScreen() {
             setLoadingSheet(false);
         }
     };
+
+    const selectedSubjects = useMemo(() => {
+        return subjects.filter(s => selectedSubjectIds.includes(s.id));
+    }, [subjects, selectedSubjectIds]);
 
     const handleSaveMarks = async (publish: boolean) => {
         const numericMax = parseFloat(maxMarks) || 100;
@@ -275,19 +357,36 @@ export default function TeacherMarksScreen() {
             Alert.alert('Error', 'Exam name is required.');
             return;
         }
+        if (selectedSubjects.length === 0) {
+            Alert.alert('Error', 'Please select at least one subject.');
+            return;
+        }
 
-        // Validate marks
+        // Validate marks across all students & selected subjects using each subject's max_marks
+        const resolvedMaxFor = (subId: string) => {
+            const parsedSub = parseFloat(subjectMaxMarksMap[subId] ?? maxMarks);
+            return !isNaN(parsedSub) && parsedSub > 0 ? parsedSub : numericMax;
+        };
+
         for (const student of students) {
-            const val = marksMap[student.id];
-            if (val !== undefined && val !== '') {
-                const parsed = parseFloat(val);
-                if (isNaN(parsed) || parsed < 0) {
-                    Alert.alert('Invalid Mark', `Marks for ${student.full_name} must be a positive number.`);
+            for (const subject of selectedSubjects) {
+                const subMax = resolvedMaxFor(subject.id);
+                if (subMax <= 0) {
+                    Alert.alert('Invalid Max Marks', `Please enter a valid maximum marks for ${subject.subject_name}.`);
                     return;
                 }
-                if (parsed > numericMax) {
-                    Alert.alert('Mark Exceeds Max', `Marks for ${student.full_name} (${parsed}) cannot exceed maximum marks (${numericMax}).`);
-                    return;
+                const key = cellKey(student.id, subject.id);
+                const val = marksMap[key];
+                if (val !== undefined && val !== '') {
+                    const parsed = parseFloat(val);
+                    if (isNaN(parsed) || parsed < 0) {
+                        Alert.alert('Invalid Mark', `Marks for ${student.full_name} (${subject.subject_name}) must be 0 or greater.`);
+                        return;
+                    }
+                    if (parsed > subMax) {
+                        Alert.alert('Mark Exceeds Max', `Marks for ${student.full_name} (${subject.subject_name}: ${parsed}) cannot exceed maximum marks (${subMax}).`);
+                        return;
+                    }
                 }
             }
         }
@@ -315,7 +414,7 @@ export default function TeacherMarksScreen() {
                         exam_type: examTitle,
                         class_id: selectedClassId,
                         academic_year_id: selectedYearId,
-                        exam_date: new Date().toISOString().split('T')[0],
+                        exam_date: formatLocalDate(new Date()),
                         is_published: publish
                     })
                     .select()
@@ -326,33 +425,31 @@ export default function TeacherMarksScreen() {
                 setSelectedExamId(newExam.id);
             }
 
-            // 2. Prepare marks records
+            // 2. Prepare marks records across all selected subjects
             const recordsToUpsert = [];
             for (const student of students) {
-                const val = marksMap[student.id];
-                const remarks = remarksMap[student.id] || null;
+                for (const subject of selectedSubjects) {
+                    const key = cellKey(student.id, subject.id);
+                    const val = marksMap[key];
+                    const remarks = remarksMap[key] || null;
 
-                if (val !== undefined && val.trim() !== '') {
-                    const obtained = parseFloat(val);
-                    const pct = numericMax > 0 ? (obtained / numericMax) * 100 : 0;
-                    let grade = 'F';
-                    if (pct >= 90) grade = 'A+';
-                    else if (pct >= 80) grade = 'A';
-                    else if (pct >= 70) grade = 'B+';
-                    else if (pct >= 60) grade = 'B';
-                    else if (pct >= 50) grade = 'C';
-                    else if (pct >= 40) grade = 'D';
+                    if (val !== undefined && val.trim() !== '') {
+                        const subMax = resolvedMaxFor(subject.id);
+                        const obtained = parseFloat(val);
+                        const pct = getKarnatakaPercentage(obtained, subMax);
+                        const grade = getKarnatakaGradeInfo(obtained, subMax).grade;
 
-                    recordsToUpsert.push({
-                        student_id: student.id,
-                        exam_id: examId,
-                        subject_id: selectedSubjectId,
-                        marks_obtained: obtained,
-                        max_marks: numericMax,
-                        percentage: Math.round(pct * 100) / 100,
-                        grade: grade,
-                        remarks: remarks
-                    });
+                        recordsToUpsert.push({
+                            student_id: student.id,
+                            exam_id: examId,
+                            subject_id: subject.id,
+                            marks_obtained: obtained,
+                            max_marks: subMax,
+                            percentage: pct,
+                            grade: grade,
+                            remarks: remarks
+                        });
+                    }
                 }
             }
 
@@ -381,44 +478,48 @@ export default function TeacherMarksScreen() {
         }
     };
 
-    const getGradePill = (obtainedStr: string) => {
-        const max = parseFloat(maxMarks) || 100;
+    const getGradePill = (obtainedStr: string, subjectId?: string) => {
+        const subRaw = subjectId ? subjectMaxMarksMap[subjectId] : undefined;
+        const max = parseFloat(subRaw ?? maxMarks) || 100;
         if (!obtainedStr || obtainedStr.trim() === '') return null;
         const val = parseFloat(obtainedStr);
         if (isNaN(val)) return null;
 
-        const pct = max > 0 ? (val / max) * 100 : 0;
-        let grade = 'F';
-        let bg = '#EF4444';
-
-        if (pct >= 90) { grade = 'A+'; bg = '#10B981'; }
-        else if (pct >= 80) { grade = 'A'; bg = '#059669'; }
-        else if (pct >= 70) { grade = 'B+'; bg = '#3B82F6'; }
-        else if (pct >= 60) { grade = 'B'; bg = '#6366F1'; }
-        else if (pct >= 50) { grade = 'C'; bg = '#F59E0B'; }
-        else if (pct >= 40) { grade = 'D'; bg = '#F97316'; }
+        const info = getKarnatakaGradeInfo(val, max);
 
         return (
-            <View style={[styles.gradeBadge, { backgroundColor: bg }]}>
-                <Text style={styles.gradeBadgeText}>{grade}</Text>
+            <View style={[styles.gradeBadge, { backgroundColor: info.color }]}>
+                <Text style={styles.gradeBadgeText}>{info.grade}</Text>
             </View>
         );
     };
 
     // Calculate stats
+    const totalEntriesCount = students.length * selectedSubjects.length;
     const gradedCount = useMemo(() => {
-        return students.filter(s => marksMap[s.id] !== undefined && marksMap[s.id].trim() !== '').length;
-    }, [students, marksMap]);
+        let count = 0;
+        for (const s of students) {
+            for (const sub of selectedSubjects) {
+                const v = marksMap[cellKey(s.id, sub.id)];
+                if (v !== undefined && v.trim() !== '') {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }, [students, selectedSubjects, marksMap]);
 
     const activeClassName = useMemo(() => {
         const c = classes.find(item => item.id === selectedClassId);
         return c ? `${c.class_name} ${c.section || ''}` : 'Class';
     }, [classes, selectedClassId]);
 
-    const activeSubjectName = useMemo(() => {
-        const s = subjects.find(item => item.id === selectedSubjectId);
-        return s ? s.subject_name : 'Subject';
-    }, [subjects, selectedSubjectId]);
+    const activeSubjectSummary = useMemo(() => {
+        if (selectedSubjects.length === 0) return 'No Subjects';
+        if (selectedSubjects.length === 1) return selectedSubjects[0].subject_name;
+        if (selectedSubjects.length === subjects.length) return `All ${subjects.length} Subjects`;
+        return `${selectedSubjects.length} Subjects (${selectedSubjects.map(s => s.subject_name).slice(0, 2).join(', ')}${selectedSubjects.length > 2 ? '...' : ''})`;
+    }, [selectedSubjects, subjects.length]);
 
     if (loadingInit) {
         return (
@@ -432,12 +533,19 @@ export default function TeacherMarksScreen() {
     return (
         <KeyboardAvoidingView
             style={styles.container}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
         >
             <ScrollView
+                ref={scrollRef}
                 style={styles.scroll}
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[
+                    styles.scrollContent,
+                    { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 140 : 120 }
+                ]}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                automaticallyAdjustKeyboardInsets={true}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}
@@ -560,26 +668,51 @@ export default function TeacherMarksScreen() {
 
                     <View style={styles.divider} />
 
-                    {/* Subject & Max Marks */}
-                    <Text style={styles.sectionTitle}>3. Subject & Maximum Marks</Text>
-                    
-                    <Text style={styles.fieldLabel}>Subject</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+                    {/* Subjects & Max Marks */}
+                    <Text style={styles.sectionTitle}>3. Subjects & Maximum Marks</Text>
+
+                    <View style={styles.subjectHeaderRow}>
+                        <Text style={[styles.fieldLabel, { marginTop: 0, marginBottom: 0 }]}>
+                            Subjects ({selectedSubjectIds.length} of {subjects.length} selected)
+                        </Text>
+                        {subjects.length > 1 && (
+                            <TouchableOpacity
+                                style={styles.selectAllBtn}
+                                onPress={handleToggleSelectAllSubjects}
+                            >
+                                <Ionicons
+                                    name={selectedSubjectIds.length === subjects.length ? 'checkbox' : 'square-outline'}
+                                    size={15}
+                                    color="#2D7D46"
+                                />
+                                <Text style={styles.selectAllBtnText}>
+                                    {selectedSubjectIds.length === subjects.length ? 'Clear All' : 'Select All'}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    <View style={styles.chipWrapGrid}>
                         {subjects.map(s => {
-                            const isSelected = s.id === selectedSubjectId;
+                            const isSelected = selectedSubjectIds.includes(s.id);
                             return (
                                 <TouchableOpacity
                                     key={s.id}
-                                    style={[styles.chip, isSelected && styles.chipActive]}
-                                    onPress={() => setSelectedSubjectId(s.id)}
+                                    style={[styles.chip, styles.chipWrapItem, isSelected && styles.chipActive]}
+                                    onPress={() => toggleSubject(s.id)}
                                 >
+                                    <Ionicons
+                                        name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+                                        size={15}
+                                        color={isSelected ? '#FFFFFF' : '#64748B'}
+                                        style={{ marginRight: 5 }}
+                                    />
                                     <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>
                                         {s.subject_name}
                                     </Text>
                                 </TouchableOpacity>
                             );
                         })}
-                    </ScrollView>
+                    </View>
 
                     <View style={styles.maxMarksRow}>
                         <View style={{ flex: 1 }}>
@@ -594,7 +727,7 @@ export default function TeacherMarksScreen() {
                             />
                         </View>
                         <View style={styles.quickMaxPills}>
-                            {['25', '50', '100'].map(val => (
+                            {['15', '20', '25', '50', '100'].map(val => (
                                 <TouchableOpacity
                                     key={val}
                                     style={[styles.quickPill, maxMarks === val && styles.quickPillActive]}
@@ -637,31 +770,67 @@ export default function TeacherMarksScreen() {
 
                 {/* Generated Sheet Section */}
                 {isSheetGenerated && (
-                    <View style={styles.sheetContainer}>
+                    <View
+                        style={styles.sheetContainer}
+                        onLayout={e => { sheetYRef.current = e.nativeEvent.layout.y; }}
+                    >
                         {/* Summary Bar */}
                         <View style={styles.sheetHeaderBanner}>
-                            <View>
+                            <View style={{ flex: 1, paddingRight: 10 }}>
                                 <Text style={styles.bannerTitle}>
                                     {activeClassName} • {isCustomExam ? customExamName : selectedExamType}
                                 </Text>
-                                <Text style={styles.bannerSubtitle}>
-                                    Subject: {activeSubjectName} (Max: {maxMarks})
+                                <Text style={styles.bannerSubtitle} numberOfLines={2}>
+                                    {activeSubjectSummary} (Max: {maxMarks})
                                 </Text>
                             </View>
                             <View style={styles.gradedBadge}>
                                 <Text style={styles.gradedBadgeText}>
-                                    {gradedCount} / {students.length} Graded
+                                    {gradedCount} / {totalEntriesCount} Entries
                                 </Text>
                             </View>
                         </View>
 
+                                    {/* Per-Subject Max Marks Bar */}
+                        {selectedSubjects.length > 0 && (
+                            <View style={styles.perSubjectMaxCard}>
+                                <Text style={styles.perSubjectMaxTitle}>Per-Subject Max Marks (Tap to customize)</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                                    {selectedSubjects.map((sub) => {
+                                        const subMaxVal = subjectMaxMarksMap[sub.id] ?? maxMarks;
+                                        return (
+                                            <View key={sub.id} style={styles.perSubjectMaxItem}>
+                                                <Text style={styles.perSubjectMaxLabel} numberOfLines={1}>{sub.subject_name}</Text>
+                                                <TextInput
+                                                    style={styles.perSubjectMaxInput}
+                                                    keyboardType="numeric"
+                                                    value={subMaxVal}
+                                                    onChangeText={(txt) =>
+                                                        setSubjectMaxMarksMap((prev) => ({ ...prev, [sub.id]: txt.replace(/[^0-9.]/g, '') }))
+                                                    }
+                                                />
+                                            </View>
+                                        );
+                                    })}
+                                </ScrollView>
+                            </View>
+                        )}
+
                         {/* Student Marks List */}
                         {students.map((student, index) => {
-                            const val = marksMap[student.id] || '';
-                            const rem = remarksMap[student.id] || '';
+                            const studentGradedCount = selectedSubjects.filter(sub => {
+                                const v = marksMap[cellKey(student.id, sub.id)];
+                                return v !== undefined && v.trim() !== '';
+                            }).length;
 
                             return (
-                                <View key={student.id} style={styles.studentCard}>
+                                <View
+                                    key={student.id}
+                                    style={styles.studentCard}
+                                    onLayout={e => {
+                                        studentCardYRef.current[student.id] = e.nativeEvent.layout.y;
+                                    }}
+                                >
                                     <View style={styles.studentCardTop}>
                                         <View style={styles.rollBadge}>
                                             <Text style={styles.rollBadgeText}>
@@ -688,38 +857,75 @@ export default function TeacherMarksScreen() {
                                             </Text>
                                         </View>
 
-                                        {getGradePill(val)}
+                                        {selectedSubjects.length === 1 ? (
+                                            getGradePill(marksMap[cellKey(student.id, selectedSubjects[0].id)] || '', selectedSubjects[0].id)
+                                        ) : (
+                                            <View style={styles.subjectProgressPill}>
+                                                <Text style={styles.subjectProgressText}>
+                                                    {studentGradedCount}/{selectedSubjects.length}
+                                                </Text>
+                                            </View>
+                                        )}
                                     </View>
 
-                                    {/* Inputs Row */}
-                                    <View style={styles.inputsRow}>
-                                        <View style={styles.markInputWrap}>
-                                            <Text style={styles.inputMiniLabel}>Marks Obtained</Text>
-                                            <TextInput
-                                                style={styles.markInputField}
-                                                keyboardType="numeric"
-                                                placeholder={`0 - ${maxMarks}`}
-                                                placeholderTextColor="#94A3B8"
-                                                value={val}
-                                                onChangeText={text => {
-                                                    setMarksMap(prev => ({ ...prev, [student.id]: text }));
-                                                }}
-                                            />
-                                        </View>
+                                    {/* All Selected Subjects Entry Rows */}
+                                    {selectedSubjects.map((subject, subIdx) => {
+                                        const key = cellKey(student.id, subject.id);
+                                        const val = marksMap[key] || '';
+                                        const rem = remarksMap[key] || '';
+                                        const activeSubMax = subjectMaxMarksMap[subject.id] ?? maxMarks;
 
-                                        <View style={styles.remarkInputWrap}>
-                                            <Text style={styles.inputMiniLabel}>Remarks (Optional)</Text>
-                                            <TextInput
-                                                style={styles.remarkInputField}
-                                                placeholder="e.g. Excellent, Good"
-                                                placeholderTextColor="#94A3B8"
-                                                value={rem}
-                                                onChangeText={text => {
-                                                    setRemarksMap(prev => ({ ...prev, [student.id]: text }));
+                                        return (
+                                            <View
+                                                key={subject.id}
+                                                style={[
+                                                    styles.subjectEntryBox,
+                                                    subIdx > 0 && styles.subjectEntryBoxSpacing
+                                                ]}
+                                                onLayout={e => {
+                                                    subjectRowYRef.current[key] = e.nativeEvent.layout.y;
                                                 }}
-                                            />
-                                        </View>
-                                    </View>
+                                            >
+                                                {selectedSubjects.length > 1 && (
+                                                    <View style={styles.subjectEntryHeader}>
+                                                        <Text style={styles.subjectEntryTitle}>{subject.subject_name} (Max {activeSubMax})</Text>
+                                                        {getGradePill(val, subject.id)}
+                                                    </View>
+                                                )}
+
+                                                <View style={styles.inputsRow}>
+                                                    <View style={styles.markInputWrap}>
+                                                        <Text style={styles.inputMiniLabel}>Marks Obtained</Text>
+                                                        <TextInput
+                                                            style={styles.markInputField}
+                                                            keyboardType="numeric"
+                                                            placeholder={`0 - ${activeSubMax}`}
+                                                            placeholderTextColor="#94A3B8"
+                                                            value={val}
+                                                            onFocus={() => scrollToInput(student.id, subject.id)}
+                                                            onChangeText={text => {
+                                                                setMarksMap(prev => ({ ...prev, [key]: text }));
+                                                            }}
+                                                        />
+                                                    </View>
+
+                                                    <View style={styles.remarkInputWrap}>
+                                                        <Text style={styles.inputMiniLabel}>Remarks (Optional)</Text>
+                                                        <TextInput
+                                                            style={styles.remarkInputField}
+                                                            placeholder="e.g. Excellent, Good"
+                                                            placeholderTextColor="#94A3B8"
+                                                            value={rem}
+                                                            onFocus={() => scrollToInput(student.id, subject.id)}
+                                                            onChangeText={text => {
+                                                                setRemarksMap(prev => ({ ...prev, [key]: text }));
+                                                            }}
+                                                        />
+                                                    </View>
+                                                </View>
+                                            </View>
+                                        );
+                                    })}
                                 </View>
                             );
                         })}
@@ -851,6 +1057,35 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         marginBottom: 8,
     },
+    subjectHeaderRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 8,
+        marginBottom: 8,
+    },
+    selectAllBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        backgroundColor: '#ECFDF5',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: '#A7F3D0',
+    },
+    selectAllBtnText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#2D7D46',
+    },
+    chipWrapGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+        marginBottom: 8,
+    },
     chip: {
         paddingHorizontal: 14,
         paddingVertical: 8,
@@ -859,6 +1094,11 @@ const styles = StyleSheet.create({
         marginRight: 8,
         borderWidth: 1,
         borderColor: '#E2E8F0',
+    },
+    chipWrapItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginRight: 0,
     },
     chipActive: {
         backgroundColor: '#2D7D46',
@@ -1015,6 +1255,51 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontWeight: '700',
     },
+    perSubjectMaxCard: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 14,
+        padding: 12,
+        marginBottom: 12,
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+    },
+    perSubjectMaxTitle: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: '#64748B',
+        textTransform: 'uppercase',
+        marginBottom: 8,
+    },
+    perSubjectMaxItem: {
+        alignItems: 'center',
+        marginRight: 10,
+        backgroundColor: '#F8FAFC',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+        minWidth: 78,
+    },
+    perSubjectMaxLabel: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: '#334155',
+        marginBottom: 4,
+        maxWidth: 90,
+    },
+    perSubjectMaxInput: {
+        width: 54,
+        paddingVertical: 3,
+        textAlign: 'center',
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: '#CBD5E1',
+        borderRadius: 6,
+        fontSize: 13,
+        fontWeight: '700',
+        color: '#1E293B',
+    },
     studentCard: {
         backgroundColor: '#FFFFFF',
         borderRadius: 14,
@@ -1084,6 +1369,40 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 11,
         fontWeight: '800',
+    },
+    subjectProgressPill: {
+        backgroundColor: '#F1F5F9',
+        paddingHorizontal: 9,
+        paddingVertical: 4,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: '#CBD5E1',
+    },
+    subjectProgressText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: '#475569',
+    },
+    subjectEntryBox: {
+        backgroundColor: '#F8FAFC',
+        borderRadius: 12,
+        padding: 10,
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+    },
+    subjectEntryBoxSpacing: {
+        marginTop: 8,
+    },
+    subjectEntryHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 8,
+    },
+    subjectEntryTitle: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: '#0F172A',
     },
     inputsRow: {
         flexDirection: 'row',

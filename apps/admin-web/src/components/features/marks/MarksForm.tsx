@@ -75,6 +75,7 @@ export function MarksForm() {
             .from('students')
             .select('id, full_name, roll_number, registration_number')
             .eq('class_id', selectedClass)
+            .eq('is_active', true)
             .order('roll_number', { ascending: true });
 
         if (data) {

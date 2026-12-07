@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity,
     StatusBar, ActivityIndicator, Image, Modal, Dimensions, Platform, Linking, Alert
@@ -11,9 +11,15 @@ import * as Clipboard from 'expo-clipboard';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
 import { Event, StudentFee } from '../../types';
-import MarksCard from '../../components/MarksCard';
+import MarksCard, { MobileMarksViewMode } from '../../components/MarksCard';
 import AccountSwitcherModal from '../../components/AccountSwitcherModal';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import {
+    buildKarnatakaMarksheets,
+    compareKarnatakaExams,
+    getKarnatakaGradeInfo,
+    getKarnatakaPercentage,
+} from '../../utils/karnatakaBoard';
 import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
 
 type TeacherPreview = { id: string; full_name: string; subjects: string[] | null; photo_url: string | null; qualification: string | null };
@@ -23,16 +29,18 @@ type MarksHistoryCard = {
     examName: string;
     examType: string;
     examDate: string;
+    yearName: string;
     totalObtained: number;
     totalMax: number;
     percentage: number;
     grade: string;
+    gradePoint: number;
     subjectCount: number;
 };
 
 export default function ParentHomeScreen() {
     const navigation = useNavigation<any>();
-    const { user } = useAuthStore();
+    const { user, removeAccount, syncUserSession } = useAuthStore();
     const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -50,6 +58,13 @@ export default function ParentHomeScreen() {
     const [marksHistory, setMarksHistory] = useState<MarksHistoryCard[]>([]);
     const [currentAcademicYearName, setCurrentAcademicYearName] = useState<string>('');
     const [selectedHistoryExamId, setSelectedHistoryExamId] = useState<string | null>(null);
+    const [initialMarksMode, setInitialMarksMode] = useState<MobileMarksViewMode>('exam');
+    const [cceBadges, setCceBadges] = useState<{
+        annualPct?: number;
+        annualGrade?: string;
+        annualTotal?: number;
+        annualMax?: number;
+    }>({});
 
     // Ancillary Items Fee Breakdown & Previous Year Due State
     const [itemFeesList, setItemFeesList] = useState<{
@@ -166,13 +181,31 @@ export default function ParentHomeScreen() {
 
     const fetchData = async () => {
         try {
+            let activeClassId = user?.class_id;
+
             if (user?.id) {
-                // Fetch student photo
-                const { data: studentData } = await supabase
+                // Verify student still exists and is active; hydrate missing class/year session fields
+                const { data: studentData, error: studentError } = await supabase
                     .from('students')
-                    .select('photo_url')
+                    .select('photo_url, is_active, class_id, academic_year_id, registration_number, roll_number')
                     .eq('id', user.id)
                     .maybeSingle();
+
+                if (!studentError && (!studentData || studentData.is_active === false)) {
+                    await removeAccount(user.id);
+                    return;
+                }
+
+                if (studentData) {
+                    activeClassId = studentData.class_id || user.class_id;
+                    await syncUserSession({
+                        class_id: studentData.class_id || undefined,
+                        academic_year_id: studentData.academic_year_id || undefined,
+                        registration_number: studentData.registration_number || undefined,
+                        roll_number: studentData.roll_number?.toString() || undefined,
+                        photo_url: studentData.photo_url || undefined,
+                    });
+                }
                 
                 const activePhoto = studentData?.photo_url || user?.photo_url || null;
                 setStudentPhoto(activePhoto);
@@ -192,11 +225,12 @@ export default function ParentHomeScreen() {
                 const attPercent = totalCount ? Math.round((presentCount ?? 0) / totalCount * 100) : 95;
                 setAttendancePercent(attPercent);
 
-                // Fetch student marks to calculate overall marks average
+                // Fetch published student marks to calculate overall marks average
                 const { data: studentMarks, error: marksError } = await supabase
                     .from('marks')
-                    .select('marks_obtained, max_marks')
-                    .eq('student_id', user.id);
+                    .select('marks_obtained, max_marks, exams!inner(is_published)')
+                    .eq('student_id', user.id)
+                    .eq('exams.is_published', true);
 
                 let marksAverage = 100;
                 let hasMarks = false;
@@ -220,94 +254,118 @@ export default function ParentHomeScreen() {
                     .eq('is_current', true)
                     .maybeSingle();
 
-                if (yearData) {
-                    setCurrentAcademicYearName(yearData.year_name || '');
+                setCurrentAcademicYearName(yearData?.year_name || '');
 
-                    // Fetch marks card history for current academic year
-                    const { data: studentMarksRecords } = await supabase
-                        .from('marks')
-                        .select(`
+                // Fetch ALL published marks card history across ALL academic years
+                const { data: studentMarksRecords } = await supabase
+                    .from('marks')
+                    .select(`
+                        id,
+                        exam_id,
+                        subject_id,
+                        marks_obtained,
+                        max_marks,
+                        grade,
+                        subjects (subject_name),
+                        exams!inner (
                             id,
-                            exam_id,
-                            marks_obtained,
-                            max_marks,
-                            grade,
-                            exams!inner (
-                                id,
-                                exam_name,
-                                exam_type,
-                                exam_date,
-                                is_published,
-                                academic_year_id
-                            )
-                        `)
-                        .eq('student_id', user.id)
-                        .eq('exams.academic_year_id', yearData.id);
+                            exam_name,
+                            exam_type,
+                            exam_date,
+                            is_published,
+                            academic_year_id,
+                            academic_years (year_name)
+                        )
+                    `)
+                    .eq('student_id', user.id)
+                    .eq('exams.is_published', true);
 
-                    if (studentMarksRecords && studentMarksRecords.length > 0) {
-                        const examMap: Record<string, {
-                            examId: string;
-                            examName: string;
-                            examType: string;
-                            examDate: string;
-                            totalObtained: number;
-                            totalMax: number;
-                            subjectCount: number;
-                        }> = {};
+                if (studentMarksRecords && studentMarksRecords.length > 0) {
+                    const examMap: Record<string, {
+                        examId: string;
+                        examName: string;
+                        examType: string;
+                        examDate: string;
+                        yearName: string;
+                        totalObtained: number;
+                        totalMax: number;
+                        subjectCount: number;
+                    }> = {};
 
-                        studentMarksRecords.forEach((rec: any) => {
-                            const ex = rec.exams;
-                            if (!ex) return;
-                            if (!examMap[ex.id]) {
-                                examMap[ex.id] = {
-                                    examId: ex.id,
-                                    examName: ex.exam_name,
-                                    examType: ex.exam_type,
-                                    examDate: ex.exam_date,
-                                    totalObtained: 0,
-                                    totalMax: 0,
-                                    subjectCount: 0,
-                                };
-                            }
-                            examMap[ex.id].totalObtained += (rec.marks_obtained || 0);
-                            examMap[ex.id].totalMax += (rec.max_marks || 100);
-                            examMap[ex.id].subjectCount += 1;
-                        });
+                    const cceRawCurrentYear: any[] = [];
 
-                        const historyList: MarksHistoryCard[] = Object.values(examMap).map(item => {
-                            const pct = item.totalMax > 0 ? Math.round((item.totalObtained / item.totalMax) * 100) : 0;
-                            let gr = 'F';
-                            if (pct >= 90) gr = 'A+';
-                            else if (pct >= 80) gr = 'A';
-                            else if (pct >= 70) gr = 'B+';
-                            else if (pct >= 60) gr = 'B';
-                            else if (pct >= 50) gr = 'C';
-                            else if (pct >= 35) gr = 'D';
+                    studentMarksRecords.forEach((rec: any) => {
+                        const ex = Array.isArray(rec.exams) ? rec.exams[0] : rec.exams;
+                        if (!ex) return;
+                        const yr = ex.academic_years
+                            ? (Array.isArray(ex.academic_years) ? ex.academic_years[0] : ex.academic_years)
+                            : null;
+                        const sub = Array.isArray(rec.subjects) ? rec.subjects[0] : rec.subjects;
 
-                            return {
-                                examId: item.examId,
-                                examName: item.examName,
-                                examType: item.examType,
-                                examDate: item.examDate,
-                                totalObtained: item.totalObtained,
-                                totalMax: item.totalMax,
-                                percentage: pct,
-                                grade: gr,
-                                subjectCount: item.subjectCount,
+                        if (!yearData?.id || ex.academic_year_id === yearData.id) {
+                            cceRawCurrentYear.push({
+                                id: rec.id,
+                                subject_id: rec.subject_id,
+                                subject_name: sub?.subject_name || 'Subject',
+                                marks_obtained: Number(rec.marks_obtained) || 0,
+                                max_marks: Number(rec.max_marks) > 0 ? Number(rec.max_marks) : 100,
+                                exam_name: ex.exam_name,
+                                exam_type: ex.exam_type,
+                            });
+                        }
+
+                        if (!examMap[ex.id]) {
+                            examMap[ex.id] = {
+                                examId: ex.id,
+                                examName: ex.exam_name,
+                                examType: ex.exam_type,
+                                examDate: ex.exam_date,
+                                yearName: yr?.year_name || yearData?.year_name || '',
+                                totalObtained: 0,
+                                totalMax: 0,
+                                subjectCount: 0,
                             };
-                        });
+                        }
+                        examMap[ex.id].totalObtained += (rec.marks_obtained || 0);
+                        examMap[ex.id].totalMax += (rec.max_marks || 100);
+                        examMap[ex.id].subjectCount += 1;
+                    });
 
-                        historyList.sort((a, b) => new Date(b.examDate || 0).getTime() - new Date(a.examDate || 0).getTime());
-                        setMarksHistory(historyList);
-                    } else {
-                        setMarksHistory([]);
-                    }
+                    const { sa2Marksheet } = buildKarnatakaMarksheets(cceRawCurrentYear);
+                    setCceBadges({
+                        annualPct: sa2Marksheet?.percentage,
+                        annualGrade: sa2Marksheet?.gradeInfo.grade,
+                        annualTotal: sa2Marksheet?.grandTotal,
+                        annualMax: sa2Marksheet?.grandMax,
+                    });
+
+                    const historyList: MarksHistoryCard[] = Object.values(examMap).map(item => {
+                        const pct = getKarnatakaPercentage(item.totalObtained, item.totalMax);
+                        const info = getKarnatakaGradeInfo(item.totalObtained, item.totalMax);
+
+                        return {
+                            examId: item.examId,
+                            examName: item.examName,
+                            examType: item.examType,
+                            examDate: item.examDate,
+                            yearName: item.yearName,
+                            totalObtained: item.totalObtained,
+                            totalMax: item.totalMax,
+                            percentage: pct,
+                            grade: info.grade,
+                            gradePoint: info.point,
+                            subjectCount: item.subjectCount,
+                        };
+                    });
+
+                    historyList.sort(compareKarnatakaExams);
+                    setMarksHistory(historyList);
                 } else {
-                    setCurrentAcademicYearName('');
                     setMarksHistory([]);
+                    setCceBadges({});
                 }
 
-                // Fetch fee info
+                // Fetch fee info & active non-cancelled receipts to guarantee deleted/cancelled receipts are excluded
                 let { data: fees } = await supabase
                     .from('student_fees')
                     .select('*')
@@ -325,12 +383,43 @@ export default function ParentHomeScreen() {
                     fees = fallbackFees;
                 }
 
+                const activeFeeYearId = fees?.[0]?.academic_year_id || yearData?.id;
+                let activeReceiptsQuery = supabase
+                    .from('fee_receipts')
+                    .select('amount_paid, receipt_type, item_type, academic_year_id')
+                    .eq('student_id', user.id)
+                    .or('is_cancelled.is.null,is_cancelled.eq.false');
+
+                if (activeFeeYearId) {
+                    activeReceiptsQuery = activeReceiptsQuery.eq('academic_year_id', activeFeeYearId);
+                }
+
+                const { data: activeReceipts } = await activeReceiptsQuery;
+                const acadPaidFromReceipts = (activeReceipts || [])
+                    .filter((r: any) => !r.receipt_type || r.receipt_type === 'academic')
+                    .reduce((sum: number, r: any) => sum + (Number(r.amount_paid) || 0), 0);
+
+                const itemPaidByType: Record<string, number> = {};
+                (activeReceipts || [])
+                    .filter((r: any) => r.receipt_type === 'item' && r.item_type)
+                    .forEach((r: any) => {
+                        itemPaidByType[r.item_type] =
+                            (itemPaidByType[r.item_type] || 0) + (Number(r.amount_paid) || 0);
+                    });
+
                 if (fees && fees.length > 0) {
-                    const feeRecord = fees[0];
+                    const rawFeeRecord = fees[0];
+                    const totalAcadAmount = Number(rawFeeRecord.total_amount) || 0;
+                    const computedPending = Math.max(0, totalAcadAmount - acadPaidFromReceipts);
+                    const feeRecord = {
+                        ...rawFeeRecord,
+                        amount_paid: acadPaidFromReceipts,
+                        amount_pending: computedPending
+                    };
                     setFeeInfo(feeRecord);
 
                     // Check active fee alerts
-                    const pendingAmount = feeRecord.amount_pending ?? feeRecord.pending_amount ?? 0;
+                    const pendingAmount = computedPending;
                     if (feeRecord.alert_active && pendingAmount > 0) {
                         let shouldShow = false;
                         const lastShown = feeRecord.alert_last_shown_at ? new Date(feeRecord.alert_last_shown_at) : null;
@@ -391,14 +480,18 @@ export default function ParentHomeScreen() {
                     .eq('academic_year_id', yearData?.id);
 
                 if (itemFeesData && itemFeesData.length > 0) {
-                    const formatted = itemFeesData.map((item: any) => ({
-                        item_type: item.item_type,
-                        label: ANCILLARY_META[item.item_type]?.label || item.item_type,
-                        icon: ANCILLARY_META[item.item_type]?.icon || 'cube-outline',
-                        amount_total: Number(item.amount_total) || 0,
-                        amount_paid: Number(item.amount_paid) || 0,
-                        amount_pending: Number(item.amount_pending) || 0,
-                    }));
+                    const formatted = itemFeesData.map((item: any) => {
+                        const itemTotal = Number(item.amount_total) || 0;
+                        const itemPaid = itemPaidByType[item.item_type] || 0;
+                        return {
+                            item_type: item.item_type,
+                            label: ANCILLARY_META[item.item_type]?.label || item.item_type,
+                            icon: ANCILLARY_META[item.item_type]?.icon || 'cube-outline',
+                            amount_total: itemTotal,
+                            amount_paid: itemPaid,
+                            amount_pending: Math.max(0, itemTotal - itemPaid),
+                        };
+                    });
                     setItemFeesList(formatted);
                 } else {
                     setItemFeesList([]);
@@ -423,15 +516,24 @@ export default function ParentHomeScreen() {
             }
 
             // Fetch recent homework
-            if (user?.class_id) {
+            if (activeClassId) {
                 const { data: hwData } = await supabase
                     .from('homework')
                     .select('*, teachers(id, full_name, photo_url, subjects)')
-                    .eq('class_id', user.class_id)
-                    .gt('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+                    .eq('class_id', activeClassId)
+                    .gt('created_at', new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString())
                     .order('created_at', { ascending: false })
-                    .limit(3);
-                setHomework(hwData ?? []);
+                    .limit(10);
+
+                const filteredHw = (hwData ?? [])
+                    .filter(
+                        (hw: any) =>
+                            !hw.student_ids ||
+                            hw.student_ids.length === 0 ||
+                            (user?.id && hw.student_ids.includes(user.id))
+                    )
+                    .slice(0, 3);
+                setHomework(filteredHw);
             }
 
             // Fetch upcoming events
@@ -478,9 +580,17 @@ export default function ParentHomeScreen() {
 
     useEffect(() => { fetchData(); }, [user?.id]);
 
+    useFocusEffect(
+        useCallback(() => {
+            if (user?.id) {
+                fetchData();
+            }
+        }, [user?.id])
+    );
+
     // Countdown Timer logic for Fee Popup
     useEffect(() => {
-        let interval: NodeJS.Timeout | null = null;
+        let interval: ReturnType<typeof setInterval> | null = null;
         if (activeFeeAlert && alertDismissCountdown > 0 && !showUPIInstructions) {
             interval = setInterval(() => {
                 setAlertDismissCountdown(prev => prev - 1);
@@ -804,6 +914,7 @@ export default function ParentHomeScreen() {
                                         key={item.examId}
                                         activeOpacity={0.85}
                                         onPress={() => {
+                                            setInitialMarksMode('exam');
                                             setSelectedHistoryExamId(item.examId);
                                             setShowMarksCard(true);
                                         }}
@@ -838,7 +949,7 @@ export default function ParentHomeScreen() {
                                                     </View>
                                                 </View>
                                                 <Text style={{ color: '#94A3B8', fontSize: 13 }}>
-                                                    {item.examDate ? new Date(item.examDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Academic Year'} • {item.subjectCount} Subjects
+                                                    {item.yearName ? `${item.yearName} • ` : ''}{item.examDate ? new Date(item.examDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Academic Year'} • {item.subjectCount} Subjects
                                                 </Text>
                                             </View>
 
@@ -856,7 +967,7 @@ export default function ParentHomeScreen() {
                                                         borderColor: `${gradeColor}40`
                                                     }}>
                                                         <Text style={{ color: gradeColor, fontSize: 12, fontWeight: '800' }}>
-                                                            {item.grade}
+                                                            {item.grade} ({item.gradePoint})
                                                         </Text>
                                                     </View>
                                                 </View>
@@ -883,6 +994,42 @@ export default function ParentHomeScreen() {
                                     </TouchableOpacity>
                                 );
                             })}
+                            {cceBadges.annualGrade && (
+                                <TouchableOpacity
+                                    activeOpacity={0.85}
+                                    onPress={() => {
+                                        setInitialMarksMode('annual');
+                                        setSelectedHistoryExamId(null);
+                                        setShowMarksCard(true);
+                                    }}
+                                    style={{
+                                        backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                                        borderRadius: 16,
+                                        padding: 16,
+                                        borderWidth: 1,
+                                        borderColor: 'rgba(16, 185, 129, 0.35)',
+                                    }}
+                                >
+                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <View style={{ flex: 1, paddingRight: 10 }}>
+                                            <Text style={{ color: '#ECFDF5', fontSize: 16, fontWeight: '800' }}>
+                                                Annual Marks Card
+                                            </Text>
+                                            <Text style={{ color: '#6EE7B7', fontSize: 13, marginTop: 4 }}>
+                                                Total Final Marks: {cceBadges.annualTotal} / {cceBadges.annualMax}
+                                            </Text>
+                                        </View>
+                                        <View style={{ alignItems: 'flex-end' }}>
+                                            <Text style={{ color: '#34D399', fontSize: 22, fontWeight: '800' }}>
+                                                {cceBadges.annualPct}%
+                                            </Text>
+                                            <Text style={{ color: '#6EE7B7', fontSize: 12, fontWeight: '800', marginTop: 2 }}>
+                                                Grade {cceBadges.annualGrade}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                </TouchableOpacity>
+                            )}
                         </View>
                     )}
                 </View>
@@ -1275,9 +1422,11 @@ export default function ParentHomeScreen() {
                     visible={showMarksCard}
                     studentId={user.id}
                     examId={selectedHistoryExamId}
+                    initialViewMode={initialMarksMode}
                     onClose={() => {
                         setShowMarksCard(false);
                         setSelectedHistoryExamId(null);
+                        setInitialMarksMode('exam');
                     }}
                 />
             )}

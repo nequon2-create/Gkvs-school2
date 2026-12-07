@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Alert, Image, Platform, Dimensions, Linking, Modal
 } from 'react-native';
@@ -6,11 +6,20 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import { useFocusEffect } from '@react-navigation/native';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
+import { getCurrentWeekDays, buildWeeklyAttendance } from '../../utils/dateUtils';
+import {
+    buildKarnatakaMarksheets,
+    compareKarnatakaExams,
+    getKarnatakaGradeInfo,
+    getKarnatakaPercentage,
+} from '../../utils/karnatakaBoard';
 import { Student, SchoolClass } from '../../types';
 import { LineChart } from 'react-native-chart-kit';
 import AccountSwitcherModal from '../../components/AccountSwitcherModal';
+import MarksCard, { MobileMarksViewMode } from '../../components/MarksCard';
 
 export default function ParentProfileScreen() {
     const { user, logout } = useAuthStore();
@@ -24,6 +33,28 @@ export default function ParentProfileScreen() {
     const [isUpTrend, setIsUpTrend] = useState(true);
     const [showAccountSwitcher, setShowAccountSwitcher] = useState(false);
     const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
+    const [marksHistoryCards, setMarksHistoryCards] = useState<{
+        examId: string;
+        examName: string;
+        examDate: string;
+        yearName: string;
+        obtained: number;
+        max: number;
+        percentage: number;
+        grade: string;
+        point: number;
+        subjectCount: number;
+    }[]>([]);
+    const [profileCceSummary, setProfileCceSummary] = useState<{
+        hasAnnual: boolean;
+        annualPct: number;
+        annualGrade: string;
+        annualTotal: number;
+        annualMax: number;
+    }>({ hasAnnual: false, annualPct: 0, annualGrade: '', annualTotal: 0, annualMax: 0 });
+    const [marksCardOpen, setMarksCardOpen] = useState(false);
+    const [selectedExamIdForCard, setSelectedExamIdForCard] = useState<string | null>(null);
+    const [selectedCardMode, setSelectedCardMode] = useState<MobileMarksViewMode>('exam');
 
     // Zoom Gesture States
     const scale = useSharedValue(1);
@@ -129,44 +160,20 @@ export default function ParentProfileScreen() {
                 const absent = attData?.filter((a) => a.is_present === false).length ?? 0;
                 setAttendanceStats({ total, present, absent });
 
-                // Fetch current week's attendance (Monday to Saturday)
-                const getDatesForCurrentWeek = () => {
-                    const today = new Date();
-                    const day = today.getDay(); // 0 is Sunday, 1 is Monday, etc.
-                    const diff = today.getDate() - day + (day === 0 ? -6 : 1);
-                    const monday = new Date(today.setDate(diff));
-                    const dates = [];
-                    for (let i = 0; i < 6; i++) {
-                        const d = new Date(monday);
-                        d.setDate(monday.getDate() + i);
-                        dates.push(d.toISOString().split('T')[0]);
-                    }
-                    return dates;
-                };
-
-                const weekDates = getDatesForCurrentWeek();
+                // Fetch current week's attendance (Monday to Sunday) using local YYYY-MM-DD dates
+                const weekDays = getCurrentWeekDays();
                 const { data: weekAttData, error: weekAttErr } = await supabase
                     .from('student_attendance')
                     .select('date, is_present')
                     .eq('student_id', user.id)
-                    .gte('date', weekDates[0])
-                    .lte('date', weekDates[5]);
+                    .gte('date', weekDays[0].date)
+                    .lte('date', weekDays[weekDays.length - 1].date);
 
                 if (weekAttErr) {
                     Alert.alert('Week Attendance Error', JSON.stringify(weekAttErr));
                 }
 
-                const weekAttMap: Record<string, string> = {};
-                if (weekAttData) {
-                    weekAttData.forEach((a: any) => {
-                        weekAttMap[a.date] = a.is_present ? 'Present' : 'Absent';
-                    });
-                }
-                setWeeklyAttendance(weekDates.map((dateStr, index) => ({
-                    day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][index],
-                    date: dateStr,
-                    status: weekAttMap[dateStr] || 'Unmarked'
-                })));
+                setWeeklyAttendance(buildWeeklyAttendance(weekDays, weekAttData || []));
 
                 // Academic Progress line graph (last 6 months)
                 const sixMonthsAgo = new Date();
@@ -175,8 +182,9 @@ export default function ParentProfileScreen() {
 
                 const { data: marksHistory } = await supabase
                     .from('marks')
-                    .select('marks_obtained, max_marks, created_at')
+                    .select('marks_obtained, max_marks, created_at, exams!inner(is_published)')
                     .eq('student_id', user.id)
+                    .eq('exams.is_published', true)
                     .gte('created_at', sixMonthsAgo.toISOString());
 
                 const monthlyStats: Record<string, { totalMarks: number, maxMarks: number }> = {};
@@ -220,6 +228,98 @@ export default function ParentProfileScreen() {
                         }
                     ]
                 });
+
+                // Fetch ALL published exam marks cards across all academic years for profile history
+                const { data: allPublishedMarks } = await supabase
+                    .from('marks')
+                    .select(`
+                        id,
+                        exam_id,
+                        subject_id,
+                        marks_obtained,
+                        max_marks,
+                        subjects (subject_name),
+                        exams!inner (
+                            id,
+                            exam_name,
+                            exam_type,
+                            exam_date,
+                            is_published,
+                            academic_year_id,
+                            academic_years (year_name, is_current)
+                        )
+                    `)
+                    .eq('student_id', user.id)
+                    .eq('exams.is_published', true);
+
+                if (allPublishedMarks && allPublishedMarks.length > 0) {
+                    const groupMap = new Map<string, any>();
+                    const cceInputs: any[] = [];
+
+                    allPublishedMarks.forEach((m: any) => {
+                        const ex = Array.isArray(m.exams) ? m.exams[0] : m.exams;
+                        if (!ex) return;
+                        const sub = Array.isArray(m.subjects) ? m.subjects[0] : m.subjects;
+                        const yr = ex.academic_years
+                            ? (Array.isArray(ex.academic_years) ? ex.academic_years[0] : ex.academic_years)
+                            : null;
+
+                        if (yr?.is_current || !yr) {
+                            cceInputs.push({
+                                id: m.id,
+                                subject_id: m.subject_id,
+                                subject_name: sub?.subject_name || 'Subject',
+                                marks_obtained: Number(m.marks_obtained) || 0,
+                                max_marks: Number(m.max_marks) > 0 ? Number(m.max_marks) : 100,
+                                exam_name: ex.exam_name,
+                                exam_type: ex.exam_type,
+                            });
+                        }
+
+                        if (!groupMap.has(ex.id)) {
+                            groupMap.set(ex.id, {
+                                examId: ex.id,
+                                examName: ex.exam_name,
+                                examDate: ex.exam_date || '',
+                                yearName: yr?.year_name || '',
+                                obtained: 0,
+                                max: 0,
+                                subjectCount: 0,
+                            });
+                        }
+                        const g = groupMap.get(ex.id);
+                        g.obtained += Number(m.marks_obtained) || 0;
+                        g.max += Number(m.max_marks) > 0 ? Number(m.max_marks) : 100;
+                        g.subjectCount += 1;
+                    });
+
+                    const builtHistory = Array.from(groupMap.values())
+                        .map((g) => {
+                            const pct = getKarnatakaPercentage(g.obtained, g.max);
+                            const info = getKarnatakaGradeInfo(g.obtained, g.max);
+                            return {
+                                ...g,
+                                percentage: pct,
+                                grade: info.grade,
+                                point: info.point,
+                            };
+                        })
+                        .sort(compareKarnatakaExams);
+
+                    setMarksHistoryCards(builtHistory);
+
+                    const { sa2Marksheet } = buildKarnatakaMarksheets(cceInputs);
+                    setProfileCceSummary({
+                        hasAnnual: Boolean(sa2Marksheet),
+                        annualPct: sa2Marksheet?.percentage || 0,
+                        annualGrade: sa2Marksheet?.gradeInfo.grade || '',
+                        annualTotal: sa2Marksheet?.grandTotal || 0,
+                        annualMax: sa2Marksheet?.grandMax || 0,
+                    });
+                } else {
+                    setMarksHistoryCards([]);
+                    setProfileCceSummary({ hasAnnual: false, annualPct: 0, annualGrade: '', annualTotal: 0, annualMax: 0 });
+                }
             }
         } catch (e) {
             console.error('Fetch error:', e);
@@ -230,6 +330,14 @@ export default function ParentProfileScreen() {
     };
 
     useEffect(() => { fetchData(); }, [user?.id]);
+
+    useFocusEffect(
+        useCallback(() => {
+            if (user?.id) {
+                fetchData();
+            }
+        }, [user?.id])
+    );
     const onRefresh = () => { setRefreshing(true); fetchData(); };
 
     const handleLogout = () => {
@@ -408,6 +516,101 @@ export default function ParentProfileScreen() {
                     </View>
                 )}
 
+                {/* All Marks Cards History Section (Apple Design) */}
+                <View style={styles.performanceCard}>
+                    <View style={styles.cardHeader}>
+                        <View>
+                            <Text style={styles.cardTitle}>🎓 All Marks Cards History</Text>
+                            <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 2 }}>
+                                Tap any exam or Karnataka CCE term card anytime
+                            </Text>
+                        </View>
+                        {marksHistoryCards.length > 0 && (
+                            <TouchableOpacity
+                                style={styles.avgBadge}
+                                onPress={() => {
+                                    setSelectedCardMode('exam');
+                                    setSelectedExamIdForCard(marksHistoryCards[0].examId);
+                                    setMarksCardOpen(true);
+                                }}
+                            >
+                                <Text style={styles.avgBadgeText}>View All ({marksHistoryCards.length})</Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+
+                    {marksHistoryCards.length === 0 ? (
+                        <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', textAlign: 'center', paddingVertical: 14 }}>
+                            No published marks cards yet.
+                        </Text>
+                    ) : (
+                        <>
+                            {marksHistoryCards.map((item, idx) => (
+                                <TouchableOpacity
+                                    key={item.examId}
+                                    activeOpacity={0.78}
+                                    style={[
+                                        styles.historyExamRow,
+                                        !profileCceSummary.hasAnnual && idx === marksHistoryCards.length - 1 && { borderBottomWidth: 0, paddingBottom: 0 }
+                                    ]}
+                                    onPress={() => {
+                                        setSelectedCardMode('exam');
+                                        setSelectedExamIdForCard(item.examId);
+                                        setMarksCardOpen(true);
+                                    }}
+                                >
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={{ fontSize: 15, fontWeight: '700', color: '#FFFFFF' }}>
+                                            {item.examName}
+                                        </Text>
+                                        <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>
+                                            {item.yearName ? `${item.yearName} • ` : ''}{item.obtained}/{item.max} marks • {item.subjectCount} subjects
+                                        </Text>
+                                    </View>
+                                    <View style={{ alignItems: 'flex-end', marginRight: 8 }}>
+                                        <Text style={{ fontSize: 16, fontWeight: '800', color: '#10B981' }}>
+                                            {item.percentage}%
+                                        </Text>
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#C084FC' }}>
+                                            Grade {item.grade} • Pt {item.point}
+                                        </Text>
+                                    </View>
+                                    <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.4)" />
+                                </TouchableOpacity>
+                            ))}
+                            {profileCceSummary.hasAnnual && (
+                                <TouchableOpacity
+                                    activeOpacity={0.78}
+                                    style={[styles.historyExamRow, { backgroundColor: 'rgba(16, 185, 129, 0.1)', borderRadius: 12, paddingHorizontal: 10, marginTop: 8, borderBottomWidth: 0 }]}
+                                    onPress={() => {
+                                        setSelectedCardMode('annual');
+                                        setSelectedExamIdForCard(null);
+                                        setMarksCardOpen(true);
+                                    }}
+                                >
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#6EE7B7' }}>
+                                            Annual Marks Card
+                                        </Text>
+                                        <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 2 }}>
+                                            Total Final Marks: {profileCceSummary.annualTotal} / {profileCceSummary.annualMax}
+                                        </Text>
+                                    </View>
+                                    <View style={{ alignItems: 'flex-end', marginRight: 8 }}>
+                                        <Text style={{ fontSize: 16, fontWeight: '800', color: '#34D399' }}>
+                                            {profileCceSummary.annualPct}%
+                                        </Text>
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#6EE7B7' }}>
+                                            Grade {profileCceSummary.annualGrade}
+                                        </Text>
+                                    </View>
+                                    <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
+                                </TouchableOpacity>
+                            )}
+                        </>
+                    )}
+                </View>
+
                 <View style={styles.detailsListCard}>
                     {[
                         { icon: 'calendar-outline', label: 'Date of Birth', value: student?.date_of_birth ? new Date(student.date_of_birth).toLocaleDateString('en-IN') : 'N/A' },
@@ -514,6 +717,20 @@ export default function ParentProfileScreen() {
                 visible={showAccountSwitcher}
                 onClose={() => setShowAccountSwitcher(false)}
             />
+
+            {/* Marks Card History Modal */}
+            {user?.id && (
+                <MarksCard
+                    visible={marksCardOpen}
+                    studentId={user.id}
+                    examId={selectedExamIdForCard}
+                    initialViewMode={selectedCardMode}
+                    onClose={() => {
+                        setMarksCardOpen(false);
+                        setSelectedExamIdForCard(null);
+                    }}
+                />
+            )}
         </LinearGradient>
     );
 }
@@ -610,6 +827,24 @@ const styles = StyleSheet.create({
     rowLabel: { fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
     rowValue: { fontSize: 14, color: '#FFFFFF', fontWeight: '500', marginTop: 2 },
     rowSeparator: { height: 1, backgroundColor: 'rgba(255, 255, 255, 0.05)' },
+    cceShortcutChip: {
+        backgroundColor: 'rgba(168, 85, 247, 0.14)',
+        borderWidth: 1,
+        borderColor: 'rgba(168, 85, 247, 0.35)',
+        borderRadius: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        marginRight: 10,
+    },
+    cceShortcutTitle: { fontSize: 11, fontWeight: '700', color: '#C084FC', textTransform: 'uppercase' },
+    cceShortcutMeta: { fontSize: 14, fontWeight: '800', color: '#FFFFFF', marginTop: 2 },
+    historyExamRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+    },
     creditsCard: {
         backgroundColor: 'rgba(255, 255, 255, 0.02)',
         borderRadius: 24,

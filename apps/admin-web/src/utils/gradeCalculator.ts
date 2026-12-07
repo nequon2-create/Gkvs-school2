@@ -7,16 +7,17 @@ import { GRADE_CONFIG, GRADE_COLORS } from '../types/marks.types';
  * Calculate grade based on marks obtained and maximum marks
  */
 export function calculateGrade(marksObtained: number, maxMarks: number): Grade {
-    if (maxMarks <= 0) return 'F';
+    if (maxMarks <= 0) return 'C';
 
-    const percentage = (marksObtained / maxMarks) * 100;
+    const percentage = Math.round((marksObtained / maxMarks) * 100);
 
-    // Find grade using GRADE_CONFIG
+    // Principal's Karnataka Board 5-Point Scale:
+    // 90-100: A+ (10), 70-89: A (9), 50-69: B+ (8), 30-49: B (7), <=29: C (6)
     const gradeConfig = GRADE_CONFIG.find(
         (config) => percentage >= config.minMarks && percentage <= config.maxMarks
     );
 
-    return gradeConfig?.grade ?? 'F';
+    return gradeConfig?.grade ?? 'C';
 }
 
 /**
@@ -38,7 +39,7 @@ export function getGradeColor(grade: Grade): string {
  * Check if a grade is passing (D or better)
  */
 export function isPassingGrade(grade: Grade): boolean {
-    return ['A+', 'A', 'B+', 'B', 'C+', 'C', 'D'].includes(grade);
+    return ['A+', 'A', 'B+', 'B'].includes(grade);
 }
 
 /**

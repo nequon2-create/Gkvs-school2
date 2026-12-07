@@ -208,7 +208,8 @@ export const GRADE_COLORS: Record<Grade, string> = {
 };
 
 export function calculateGrade(marksObtained: number, totalMarks: number): Grade {
-    const percentage = (marksObtained / totalMarks) * 100;
+    if (totalMarks <= 0) return 'C';
+    const percentage = Math.round((marksObtained / totalMarks) * 100);
     if (percentage >= 90) return 'A+';
     if (percentage >= 70) return 'A';
     if (percentage >= 50) return 'B+';
