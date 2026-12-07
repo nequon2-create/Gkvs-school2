@@ -56,6 +56,7 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
                 .from('students')
                 .select('id, full_name, roll_number')
                 .eq('class_id', classId)
+                .eq('is_active', true)
                 .order('full_name', { ascending: true });
 
             if (error) throw error;

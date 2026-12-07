@@ -191,11 +191,9 @@ export default function ReceiptsScreen() {
                 .reduce((sum, r) => sum + (Number(r.amount_paid) || 0), 0);
 
             const acadTotal = Number(currentAcadRow?.total_amount) || 0;
-            const acadPaid = currentAcadRow
-                ? Number(currentAcadRow.amount_paid) || 0
-                : currentAcadReceiptsPaid;
+            const acadPaid = currentAcadReceiptsPaid;
             const acadPending = currentAcadRow
-                ? Math.max(0, Number(currentAcadRow.amount_pending ?? acadTotal - acadPaid))
+                ? Math.max(0, acadTotal - acadPaid)
                 : 0;
             setAcademicFee({ total: acadTotal, paid: acadPaid, pending: acadPending });
 
@@ -217,8 +215,8 @@ export default function ReceiptsScreen() {
                     .reduce((sum, r) => sum + (Number(r.amount_paid) || 0), 0);
 
                 const total = Number(row?.amount_total) || 0;
-                const paid = row ? Number(row.amount_paid) || 0 : receiptPaid;
-                const pending = row ? Math.max(0, Number(row.amount_pending ?? total - paid)) : 0;
+                const paid = receiptPaid;
+                const pending = row ? Math.max(0, total - paid) : 0;
 
                 return {
                     item_type: meta.key,

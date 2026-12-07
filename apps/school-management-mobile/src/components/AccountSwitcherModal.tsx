@@ -19,26 +19,36 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
     
     useEffect(() => {
         if (visible && accounts.length > 0) {
-            const syncAccountPhotos = async () => {
+            const syncAccounts = async () => {
                 try {
                     const accountIds = accounts.map((a) => a.id);
-                    const { data } = await supabase
+                    const { data, error } = await supabase
                         .from('students')
-                        .select('id, photo_url')
+                        .select('id, photo_url, is_active')
                         .in('id', accountIds);
 
-                    if (data && data.length > 0) {
+                    if (!error && data) {
+                        const activeMap = new Map<string, any>();
                         for (const s of data) {
-                            if (s.photo_url) {
-                                await updateAccountPhoto(s.id, s.photo_url);
+                            if (s.is_active !== false) {
+                                activeMap.set(s.id, s);
+                            }
+                        }
+
+                        for (const id of accountIds) {
+                            const activeStudent = activeMap.get(id);
+                            if (!activeStudent) {
+                                await removeAccount(id);
+                            } else if (activeStudent.photo_url) {
+                                await updateAccountPhoto(id, activeStudent.photo_url);
                             }
                         }
                     }
                 } catch (err) {
-                    console.log('Error syncing account photos:', err);
+                    console.log('Error syncing accounts:', err);
                 }
             };
-            syncAccountPhotos();
+            syncAccounts();
         }
     }, [visible]);
 
@@ -89,6 +99,7 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
                 .select('*')
                 .or(`login_id.eq.${cleanId},registration_number.eq.${cleanId}`)
                 .eq('password', password.trim())
+                .eq('is_active', true)
                 .maybeSingle();
 
             if (error || !student) {
@@ -103,9 +114,8 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
                 login_id: student.login_id || student.registration_number,
                 registration_number: student.registration_number || student.login_id,
                 class_id: student.class_id || undefined,
-                parent_name: student.parent_name || undefined,
-                parent_phone: student.parent_phone || undefined,
-                parent_email: student.parent_email || undefined,
+                roll_number: student.roll_number?.toString() || undefined,
+                academic_year_id: student.academic_year_id || undefined,
                 photo_url: student.photo_url || undefined,
             };
 

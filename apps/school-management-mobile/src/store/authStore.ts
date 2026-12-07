@@ -14,6 +14,7 @@ interface AuthState {
     switchAccount: (userId: string) => Promise<void>;
     removeAccount: (userId: string) => Promise<void>;
     updateAccountPhoto: (userId: string, photoUrl: string) => Promise<void>;
+    syncUserSession: (updates: Partial<LoggedInUser>) => Promise<void>;
     loadUser: () => Promise<void>;
     logout: () => Promise<void>;
     logoutAll: () => Promise<void>;
@@ -117,6 +118,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             await AsyncStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
             set({ user: updatedUser, accounts: updatedAccounts });
         }
+    },
+
+    syncUserSession: async (updates) => {
+        const currentUser = get().user;
+        if (!currentUser) return;
+
+        const hasDiff = (Object.keys(updates) as (keyof LoggedInUser)[]).some(
+            (key) => updates[key] !== undefined && currentUser[key] !== updates[key]
+        );
+        if (!hasDiff) return;
+
+        const updatedUser: LoggedInUser = { ...currentUser, ...updates };
+        const updatedAccounts = get().accounts.map((acc) =>
+            acc.id === currentUser.id ? { ...acc, ...updates } : acc
+        );
+
+        await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
+        await AsyncStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
+        set({ user: updatedUser, accounts: updatedAccounts });
     },
 
     loadUser: async () => {

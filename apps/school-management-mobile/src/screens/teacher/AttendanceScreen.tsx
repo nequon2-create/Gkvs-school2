@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator,
-    TouchableOpacity, Alert, FlatList, Image
+    TouchableOpacity, Alert, FlatList, Image, Platform
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,31 +40,48 @@ export default function TeacherAttendanceScreen() {
 
     const fetchStudents = async (cls: SchoolClass, dateObj: Date = selectedDate) => {
         setLoading(true);
-        const dateStr = getDbDateString(dateObj);
+        try {
+            const dateStr = getDbDateString(dateObj);
 
-        const { data: currentYear } = await supabase
-            .from('academic_years')
-            .select('id')
-            .eq('is_current', true)
-            .single();
+            const { data: currentYear } = await supabase
+                .from('academic_years')
+                .select('id')
+                .eq('is_current', true)
+                .maybeSingle();
 
-        const yearId = currentYear?.id;
+            const yearId = currentYear?.id;
 
-        const { data: studs } = await supabase
-            .from('students').select('*').eq('class_id', cls.id).eq('academic_year_id', yearId).eq('is_active', true).order('roll_number');
-        const { data: existing } = await supabase
-            .from('student_attendance').select('*').eq('class_id', cls.id).eq('date', dateStr);
+            let studentsQuery = supabase
+                .from('students')
+                .select('*')
+                .eq('class_id', cls.id)
+                .eq('is_active', true)
+                .order('roll_number');
 
-        const studentsWithStatus: StudentWithStatus[] = (studs ?? []).map((s) => {
-            const att = existing?.find((a) => a.student_id === s.id);
-            let status: 'present' | 'absent' | 'none' = 'none';
-            if (att) {
-                status = att.is_present ? 'present' : 'absent';
+            if (yearId) {
+                studentsQuery = studentsQuery.or(`academic_year_id.eq.${yearId},academic_year_id.is.null`);
             }
-            return { ...s, status };
-        });
-        setStudents(studentsWithStatus);
-        setLoading(false);
+
+            const [{ data: studs }, { data: existing }] = await Promise.all([
+                studentsQuery,
+                supabase.from('student_attendance').select('*').eq('class_id', cls.id).eq('date', dateStr)
+            ]);
+
+            const studentsWithStatus: StudentWithStatus[] = (studs ?? []).map((s) => {
+                const att = existing?.find((a) => a.student_id === s.id);
+                let status: 'present' | 'absent' | 'none' = 'none';
+                if (att) {
+                    status = att.is_present ? 'present' : 'absent';
+                }
+                return { ...s, status };
+            });
+            setStudents(studentsWithStatus);
+        } catch (err) {
+            console.error('Fetch attendance students error:', err);
+            Alert.alert('Error', 'Unable to load class students.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     useEffect(() => { fetchClasses(); }, []);
@@ -78,26 +95,52 @@ export default function TeacherAttendanceScreen() {
 
     const saveAttendance = async () => {
         if (!selectedClass || !user?.id) return;
+        const dateStr = getDbDateString(selectedDate);
+        const nowIso = new Date().toISOString();
+        const records = students
+            .filter((s) => s.status !== 'none')
+            .map((s) => ({
+                student_id: s.id,
+                class_id: selectedClass.id,
+                date: dateStr,
+                is_present: s.status === 'present',
+                marked_by: user.id,
+                marked_at: nowIso,
+            }));
+        const unmarkedIds = students.filter((s) => s.status === 'none').map((s) => s.id);
+
+        if (records.length === 0 && unmarkedIds.length === 0) {
+            Alert.alert('No Students', 'No students found in this class.');
+            return;
+        }
+
         setSaving(true);
         try {
-            const dateStr = getDbDateString(selectedDate);
-            const records = students
-                .filter((s) => s.status !== 'none')
-                .map((s) => ({
-                    student_id: s.id,
-                    class_id: selectedClass.id,
-                    date: dateStr,
-                    is_present: s.status === 'present',
-                    marked_by: user.id,
-                }));
-
             if (records.length > 0) {
                 const { error } = await supabase
                     .from('student_attendance')
-                    .upsert(records.map(r => ({ ...r, marked_at: new Date().toISOString() })), { onConflict: 'student_id,date' });
+                    .upsert(records, { onConflict: 'student_id,date' });
                 if (error) throw error;
             }
-            Alert.alert('✅ Saved', `Attendance saved for ${records.length} students`);
+
+            let clearedCount = 0;
+            if (unmarkedIds.length > 0) {
+                const { data: clearedRows, error: clearErr } = await supabase
+                    .from('student_attendance')
+                    .delete()
+                    .eq('class_id', selectedClass.id)
+                    .eq('date', dateStr)
+                    .in('student_id', unmarkedIds)
+                    .select('id');
+                if (clearErr) throw clearErr;
+                clearedCount = clearedRows?.length ?? 0;
+            }
+
+            if (records.length === 0 && clearedCount === 0) {
+                Alert.alert('Mark Attendance', 'Please tap ✓ (Present) or ✕ (Absent) for at least one student before saving.');
+            } else {
+                Alert.alert('✅ Saved', `Attendance saved for ${records.length} student${records.length === 1 ? '' : 's'}.`);
+            }
         } catch (error: any) {
             console.error('Save attendance error:', error);
             Alert.alert('Error', `Failed to save attendance: ${error.message || 'Please try again.'}`);
@@ -115,6 +158,7 @@ export default function TeacherAttendanceScreen() {
         return (
             <ScrollView
                 style={styles.container}
+                contentContainerStyle={{ paddingBottom: 110 }}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
                 showsVerticalScrollIndicator={false}
             >
@@ -258,19 +302,21 @@ export default function TeacherAttendanceScreen() {
                 />
             )}
 
-            {/* Save Button */}
-            <TouchableOpacity style={styles.saveBtn} onPress={saveAttendance} disabled={saving}>
-                <LinearGradient colors={['#2D7D46', '#3DA05A']} style={styles.saveBtnGradient}>
-                    {saving ? (
-                        <ActivityIndicator color="#FFFFFF" size="small" />
-                    ) : (
-                        <>
-                            <Ionicons name="save-outline" size={20} color="#FFFFFF" />
-                            <Text style={styles.saveBtnText}>Save Attendance</Text>
-                        </>
-                    )}
-                </LinearGradient>
-            </TouchableOpacity>
+            {/* Save Button anchored cleanly above the floating bottom tab bar */}
+            <View style={styles.saveBar}>
+                <TouchableOpacity style={styles.saveBtn} onPress={saveAttendance} disabled={saving} activeOpacity={0.85}>
+                    <LinearGradient colors={['#2D7D46', '#3DA05A']} style={styles.saveBtnGradient}>
+                        {saving ? (
+                            <ActivityIndicator color="#FFFFFF" size="small" />
+                        ) : (
+                            <>
+                                <Ionicons name="checkmark-done-outline" size={20} color="#FFFFFF" />
+                                <Text style={styles.saveBtnText}>Save Attendance</Text>
+                            </>
+                        )}
+                    </LinearGradient>
+                </TouchableOpacity>
+            </View>
         </View>
     );
 }
@@ -312,7 +358,15 @@ const styles = StyleSheet.create({
     statusBtn: { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: '#E2E8F0', backgroundColor: '#F7FAFC' },
     presentBtn: { backgroundColor: '#38A169', borderColor: '#38A169' },
     absentBtn: { backgroundColor: '#E53E3E', borderColor: '#E53E3E' },
-    saveBtn: { margin: 16, borderRadius: 14, overflow: 'hidden' },
+    saveBar: {
+        paddingHorizontal: 16,
+        paddingTop: 10,
+        paddingBottom: Platform.OS === 'ios' ? 98 : 90,
+        backgroundColor: '#F7FAFC',
+        borderTopWidth: 1,
+        borderTopColor: '#E2E8F0',
+    },
+    saveBtn: { borderRadius: 14, overflow: 'hidden' },
     saveBtnGradient: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 16, gap: 8 },
     saveBtnText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
 

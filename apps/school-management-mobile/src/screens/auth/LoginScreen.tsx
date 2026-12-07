@@ -41,12 +41,17 @@ export default function LoginScreen({ route, navigation }: Props) {
         try {
             const table = role === 'teacher' ? 'teachers' : 'students';
 
-            const { data, error } = await supabase
+            let query = supabase
                 .from(table)
                 .select('*')
                 .eq('login_id', loginId.trim())
-                .eq('password', password)
-                .single();
+                .eq('password', password);
+
+            if (table === 'students') {
+                query = query.eq('is_active', true);
+            }
+
+            const { data, error } = await query.single();
 
             if (error || !data) {
                 console.log('Login error:', error);
@@ -54,14 +59,32 @@ export default function LoginScreen({ route, navigation }: Props) {
                 return;
             }
 
-            const userObj = {
-                id: data.id,
-                role: role as UserRole,
-                full_name: data.full_name,
-                login_id: data.login_id,
-            };
+            const userObj =
+                role === 'teacher'
+                    ? {
+                          id: data.id,
+                          role: role as UserRole,
+                          full_name: data.full_name,
+                          login_id: data.login_id,
+                          registration_number: data.registration_number || undefined,
+                          subjects: data.subjects || undefined,
+                          phone: data.phone || undefined,
+                          email: data.email || undefined,
+                          photo_url: data.photo_url || undefined,
+                      }
+                    : {
+                          id: data.id,
+                          role: role as UserRole,
+                          full_name: data.full_name,
+                          login_id: data.login_id || data.registration_number,
+                          registration_number: data.registration_number || undefined,
+                          class_id: data.class_id || undefined,
+                          roll_number: data.roll_number?.toString() || undefined,
+                          academic_year_id: data.academic_year_id || undefined,
+                          photo_url: data.photo_url || undefined,
+                      };
 
-            setUser(userObj);
+            await setUser(userObj);
         } catch (err) {
             console.error('Login exception:', err);
             Alert.alert('Connection Error', 'Unable to reach the school database. Please check your connection and try again.');

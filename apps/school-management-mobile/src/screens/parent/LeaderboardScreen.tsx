@@ -1,7 +1,18 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator,
-    Image, Dimensions, Animated, Pressable, Modal, Platform
+    ActivityIndicator,
+    Animated,
+    Image,
+    Modal,
+    Platform,
+    Pressable,
+    RefreshControl,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,8 +20,7 @@ import * as Haptics from 'expo-haptics';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
 import { SoundEffects, SoundRef } from '../../components/SoundEffects';
-
-const { width, height } = Dimensions.get('window');
+import { AppleTouchable } from '../../components/AppleTouchable';
 
 interface SubjectMark {
     subject_name: string;
@@ -37,264 +47,271 @@ interface Exam {
     exam_type: string;
 }
 
-const getCardRankStyles = (rank: number) => {
-    const isGold = rank === 1;
-    const isSilver = rank === 2;
-    const isBronze = rank === 3;
+interface TierStyle {
+    label: string;
+    tierName: string;
+    accent: string;
+    accentSoft: string;
+    border: string;
+    cardGradient: [string, string];
+    medalIcon: keyof typeof Ionicons.glyphMap;
+}
 
-    let tintColor = '#00ff66';
-    let borderColor = '#00ff66';
-    let glowColor = 'rgba(0, 255, 102, 0.4)';
-    let circuitBg = 'rgba(0, 255, 102, 0.25)';
-    let panelBg = 'rgba(0, 20, 5, 0.9)';
-    let textGlow = '#00ff66';
-    let textColor = '#00ff66';
-    let subTextColor = '#ffffff';
-    let statBoxBorder = 'rgba(0, 255, 102, 0.3)';
-
-    if (isGold) {
-        tintColor = '#FFD700';
-        borderColor = '#FFD700';
-        glowColor = 'rgba(255, 215, 0, 0.6)';
-        circuitBg = 'rgba(255, 215, 0, 0.2)';
-        panelBg = 'rgba(20, 14, 0, 0.98)';
-        textGlow = '#FFD700';
-        textColor = '#FFD700';
-        subTextColor = 'rgba(255, 215, 0, 0.65)';
-        statBoxBorder = 'rgba(255, 215, 0, 0.6)';
-    } else if (isSilver) {
-        tintColor = '#c8d2dc';
-        borderColor = '#c8d2dc';
-        glowColor = 'rgba(200, 210, 220, 0.5)';
-        circuitBg = 'rgba(200, 210, 220, 0.2)';
-        panelBg = 'rgba(10, 12, 15, 0.98)';
-        textGlow = '#c8d2dc';
-        textColor = '#c8d2dc';
-        subTextColor = 'rgba(200, 210, 220, 0.65)';
-        statBoxBorder = 'rgba(200, 210, 220, 0.6)';
-    } else if (isBronze) {
-        tintColor = '#FF7A00';
-        borderColor = '#FF7A00';
-        glowColor = 'rgba(255, 122, 0, 0.5)';
-        circuitBg = 'rgba(255, 122, 0, 0.2)';
-        panelBg = 'rgba(25, 10, 0, 0.98)';
-        textGlow = '#FF7A00';
-        textColor = '#FF7A00';
-        subTextColor = 'rgba(255, 122, 0, 0.65)';
-        statBoxBorder = 'rgba(255, 122, 0, 0.6)';
+const getTierStyle = (rank: number): TierStyle => {
+    if (rank === 1) {
+        return {
+            label: 'Gold Scholar',
+            tierName: 'Gold',
+            accent: '#F5C451',
+            accentSoft: 'rgba(245, 196, 81, 0.16)',
+            border: 'rgba(245, 196, 81, 0.45)',
+            cardGradient: ['#231D10', '#12131A'],
+            medalIcon: 'trophy',
+        };
     }
-
+    if (rank === 2) {
+        return {
+            label: 'Silver Scholar',
+            tierName: 'Silver',
+            accent: '#D1D5DB',
+            accentSoft: 'rgba(209, 213, 219, 0.14)',
+            border: 'rgba(209, 213, 219, 0.38)',
+            cardGradient: ['#1C1F26', '#11131A'],
+            medalIcon: 'medal',
+        };
+    }
+    if (rank === 3) {
+        return {
+            label: 'Bronze Scholar',
+            tierName: 'Bronze',
+            accent: '#E59866',
+            accentSoft: 'rgba(229, 152, 102, 0.16)',
+            border: 'rgba(229, 152, 102, 0.4)',
+            cardGradient: ['#221812', '#11131A'],
+            medalIcon: 'ribbon',
+        };
+    }
     return {
-        tintColor,
-        borderColor,
-        glowColor,
-        circuitBg,
-        panelBg,
-        textGlow,
-        textColor,
-        subTextColor,
-        statBoxBorder,
+        label: 'Honor Roll',
+        tierName: 'Scholar',
+        accent: '#38BDF8',
+        accentSoft: 'rgba(56, 189, 248, 0.14)',
+        border: 'rgba(255, 255, 255, 0.12)',
+        cardGradient: ['#141B29', '#0F121A'],
+        medalIcon: 'star',
     };
 };
 
+const getGradeColor = (grade: string): string => {
+    if (grade === 'A+' || grade === 'A') return '#34D399';
+    if (grade === 'B+' || grade === 'B') return '#38BDF8';
+    if (grade === 'C' || grade === 'D') return '#FBBF24';
+    return '#F87171';
+};
+
 export default function ParentLeaderboardScreen({ navigation }: any) {
-    const { user } = useAuthStore();
+    const { user, syncUserSession } = useAuthStore();
     const soundRef = useRef<SoundRef>(null);
-    
+
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [className, setClassName] = useState('My Class');
     const [activeExam, setActiveExam] = useState<Exam | null>(null);
     const [leaderboard, setLeaderboard] = useState<LeaderboardStudent[]>([]);
-    
-    // Modal & Overlay Animation State
+
+    // Apple Modal & 3D Flip Card State
     const [selectedStudent, setSelectedStudent] = useState<LeaderboardStudent | null>(null);
     const [cardFlipped, setCardFlipped] = useState(false);
-    
-    // Animated values for popup
+
+    // Critically damped entry & responsive 3D flip spring
     const overlayOpacity = useRef(new Animated.Value(0)).current;
-    const cardScale = useRef(new Animated.Value(0.3)).current;
+    const cardScale = useRef(new Animated.Value(0.92)).current;
     const cardRotation = useRef(new Animated.Value(0)).current;
-    const orbitRotateCW = useRef(new Animated.Value(0)).current;
-    const orbitRotateCCW = useRef(new Animated.Value(0)).current;
 
-    useEffect(() => {
-        if (user?.class_id) {
-            fetchClassDetails();
-        }
-    }, [user]);
-
-    const fetchClassDetails = async () => {
+    const loadArenaData = useCallback(async () => {
         try {
-            const { data } = await supabase
-                .from('classes')
-                .select('class_name, section')
-                .eq('id', user?.class_id)
-                .single();
+            let resolvedClassId = user?.class_id;
+            let resolvedYearId = user?.academic_year_id;
 
-            if (data) {
-                setClassName(`${data.class_name} ${data.section || ''}`);
+            // Hydrate missing class_id / academic_year_id on older cached sessions
+            if (!resolvedClassId && user?.id) {
+                const { data: studentRow } = await supabase
+                    .from('students')
+                    .select('class_id, academic_year_id')
+                    .eq('id', user.id)
+                    .maybeSingle();
+
+                if (studentRow) {
+                    resolvedClassId = studentRow.class_id || undefined;
+                    resolvedYearId = studentRow.academic_year_id || undefined;
+                    await syncUserSession({
+                        class_id: resolvedClassId,
+                        academic_year_id: resolvedYearId,
+                    });
+                }
             }
 
-            // 1. Fetch active students in class
-            let studentsQuery = supabase
-                .from('students')
-                .select('id')
-                .eq('class_id', user?.class_id)
-                .eq('is_active', true);
-
-            if (user?.academic_year_id) {
-                studentsQuery = studentsQuery.eq('academic_year_id', user.academic_year_id);
-            }
-
-            const { data: studentsData } = await studentsQuery;
-
-            const studentIds = studentsData?.map(s => s.id) || [];
-            
-            // 2. Fetch distinct exam_ids with marks for this class's students
-            let examsWithMarks: string[] = [];
-            if (studentIds.length > 0) {
-                const { data: marksExams } = await supabase
-                    .from('marks')
-                    .select('exam_id')
-                    .in('student_id', studentIds);
-                
-                examsWithMarks = Array.from(new Set(marksExams?.map(m => m.exam_id) || []));
-            }
-
-            // 3. Fetch published exams for this class
-            let examsQuery = supabase
-                .from('exams')
-                .select('id, exam_name, exam_type')
-                .eq('class_id', user?.class_id)
-                .eq('is_published', true);
-
-            if (user?.academic_year_id) {
-                examsQuery = examsQuery.eq('academic_year_id', user.academic_year_id);
-            }
-
-            const { data: examsData } = await examsQuery.order('exam_date', { ascending: false });
-
-            // 4. Filter exams to only show those that have marks uploaded
-            const filteredExams = examsData ? examsData.filter(ex => examsWithMarks.includes(ex.id)) : [];
-
-            if (filteredExams.length > 0) {
-                const latestExam = filteredExams[0];
-                setActiveExam(latestExam);
-                fetchLeaderboard(latestExam.id);
-            } else {
-                setLoading(false);
-            }
-        } catch (e) {
-            console.error('Error fetching class/exams:', e);
-            setLoading(false);
-        }
-    };
-
-    const fetchLeaderboard = async (examId: string) => {
-        setLoading(true);
-        try {
-            if (!user?.class_id) {
-                setLoading(false);
+            if (!resolvedClassId) {
+                setLeaderboard([]);
+                setActiveExam(null);
                 return;
             }
 
-            // 1. Fetch active students in class
+            // Batch 1: Fetch class metadata, active students, subjects, and published exams in parallel
             let studentsQuery = supabase
                 .from('students')
                 .select('id, full_name, photo_url')
-                .eq('class_id', user.class_id)
+                .eq('class_id', resolvedClassId)
                 .eq('is_active', true);
 
-            if (user.academic_year_id) {
-                studentsQuery = studentsQuery.eq('academic_year_id', user.academic_year_id);
+            if (resolvedYearId) {
+                studentsQuery = studentsQuery.or(
+                    `academic_year_id.eq.${resolvedYearId},academic_year_id.is.null`
+                );
             }
 
-            const { data: studentsData, error: studentsError } = await studentsQuery;
+            let examsQuery = supabase
+                .from('exams')
+                .select('id, exam_name, exam_type, exam_date')
+                .eq('class_id', resolvedClassId)
+                .eq('is_published', true)
+                .order('exam_date', { ascending: false });
 
-            if (studentsError) throw studentsError;
+            if (resolvedYearId) {
+                examsQuery = examsQuery.eq('academic_year_id', resolvedYearId);
+            }
 
-            // 2. Fetch subjects for class (including global/fallback subjects)
-            const { data: subjectsData, error: subjectsError } = await supabase
-                .from('subjects')
-                .select('id, subject_name, subject_code')
-                .or(`class_id.eq.${user.class_id},class_id.is.null`);
+            const [classRes, studentsRes, subjectsRes, examsRes] = await Promise.all([
+                supabase
+                    .from('classes')
+                    .select('class_name, section')
+                    .eq('id', resolvedClassId)
+                    .maybeSingle(),
+                studentsQuery,
+                supabase
+                    .from('subjects')
+                    .select('id, subject_name, subject_code')
+                    .or(`class_id.eq.${resolvedClassId},class_id.is.null`),
+                examsQuery,
+            ]);
 
-            if (subjectsError) throw subjectsError;
+            if (classRes.data) {
+                setClassName(
+                    `${classRes.data.class_name}${classRes.data.section ? ` ${classRes.data.section}` : ''}`
+                );
+            }
 
-            // 3. Fetch marks for exam
+            const studentsList = studentsRes.data || [];
+            const examsList = examsRes.data || [];
+
+            if (studentsList.length === 0 || examsList.length === 0) {
+                setActiveExam(null);
+                setLeaderboard([]);
+                return;
+            }
+
+            // Batch 2: Fetch marks for published class exams & students in a single call
+            const examIds = examsList.map((e: any) => e.id);
+            const studentIds = studentsList.map((s: any) => s.id);
+
             const { data: marksData, error: marksError } = await supabase
                 .from('marks')
-                .select('student_id, subject_id, marks_obtained, max_marks, grade')
-                .eq('exam_id', examId);
+                .select('exam_id, student_id, subject_id, marks_obtained, max_marks, grade')
+                .in('exam_id', examIds)
+                .in('student_id', studentIds);
 
             if (marksError) throw marksError;
 
-            const subjectMap = new Map(subjectsData?.map(s => [s.id, s]) || []);
-            const studentMap: Record<string, {
-                student_id: string;
-                full_name: string;
-                photo_url: string | null;
-                totalObtained: number;
-                totalMax: number;
-                subjects: SubjectMark[];
-            }> = {};
+            const examIdsWithMarks = new Set((marksData || []).map((m: any) => m.exam_id));
+            const latestExam = examsList.find((ex: any) => examIdsWithMarks.has(ex.id));
 
-            // Initialize all active students in class
-            (studentsData || []).forEach(student => {
+            if (!latestExam) {
+                setActiveExam(null);
+                setLeaderboard([]);
+                return;
+            }
+
+            setActiveExam({
+                id: latestExam.id,
+                exam_name: latestExam.exam_name,
+                exam_type: latestExam.exam_type,
+            });
+
+            const subjectMap = new Map(
+                (subjectsRes.data || []).map((s: any) => [s.id, s])
+            );
+            const studentMap: Record<
+                string,
+                {
+                    student_id: string;
+                    full_name: string;
+                    photo_url: string | null;
+                    totalObtained: number;
+                    totalMax: number;
+                    subjects: SubjectMark[];
+                }
+            > = {};
+
+            studentsList.forEach((student: any) => {
                 studentMap[student.id] = {
                     student_id: student.id,
                     full_name: student.full_name,
                     photo_url: student.photo_url,
                     totalObtained: 0,
                     totalMax: 0,
-                    subjects: []
+                    subjects: [],
                 };
             });
 
-            // Process mark records
-            (marksData || []).forEach(mark => {
-                const student = studentMap[mark.student_id];
-                if (!student) return;
+            (marksData || [])
+                .filter((m: any) => m.exam_id === latestExam.id)
+                .forEach((mark: any) => {
+                    const student = studentMap[mark.student_id];
+                    if (!student) return;
+                    const subject = subjectMap.get(mark.subject_id);
+                    if (!subject) return;
 
-                const subject = subjectMap.get(mark.subject_id);
-                if (!subject) return;
-
-                student.totalObtained += mark.marks_obtained || 0;
-                student.totalMax += mark.max_marks || 100;
-                
-                student.subjects.push({
-                    subject_name: subject.subject_name,
-                    subject_code: subject.subject_code,
-                    marks_obtained: mark.marks_obtained,
-                    max_marks: mark.max_marks,
-                    grade: mark.grade || 'N/A'
+                    student.totalObtained += mark.marks_obtained || 0;
+                    student.totalMax += mark.max_marks || 100;
+                    student.subjects.push({
+                        subject_name: subject.subject_name,
+                        subject_code: subject.subject_code || subject.subject_name.slice(0, 4),
+                        marks_obtained: mark.marks_obtained,
+                        max_marks: mark.max_marks,
+                        grade: mark.grade || 'N/A',
+                    });
                 });
-            });
 
-            // Filter out students with zero marks
             const rawList = Object.values(studentMap)
-                .map(s => {
-                    const avgMarks = s.totalMax > 0 ? Math.round((s.totalObtained / s.totalMax) * 100) : 0;
-                    return {
-                        ...s,
-                        avgMarks
-                    };
-                })
-                .filter(s => s.subjects.length > 0);
+                .map((s) => ({
+                    ...s,
+                    avgMarks: s.totalMax > 0 ? Math.round((s.totalObtained / s.totalMax) * 100) : 0,
+                }))
+                .filter((s) => s.subjects.length > 0);
 
-            rawList.sort((a, b) => b.avgMarks - a.avgMarks);
+            rawList.sort((a, b) => b.avgMarks - a.avgMarks || b.totalObtained - a.totalObtained);
 
-            const rankedList: LeaderboardStudent[] = rawList.map((s, index) => ({
-                ...s,
-                rank: index + 1
-            }));
-
-            setLeaderboard(rankedList);
+            setLeaderboard(
+                rawList.map((s, index) => ({
+                    ...s,
+                    rank: index + 1,
+                }))
+            );
         } catch (e) {
-            console.error('Error fetching leaderboard:', e);
+            console.error('Error loading Arena leaderboard:', e);
         } finally {
             setLoading(false);
+            setRefreshing(false);
         }
+    }, [user?.id, user?.class_id, user?.academic_year_id, syncUserSession]);
+
+    useEffect(() => {
+        void loadArenaData();
+    }, [loadArenaData]);
+
+    const onRefresh = () => {
+        setRefreshing(true);
+        void loadArenaData();
     };
 
     const handleRowClick = (student: LeaderboardStudent) => {
@@ -302,54 +319,38 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
         setSelectedStudent(student);
         setCardFlipped(false);
         cardRotation.setValue(0);
-        
-        orbitRotateCW.setValue(0);
-        orbitRotateCCW.setValue(0);
-        
+        overlayOpacity.setValue(0);
+        cardScale.setValue(0.92);
+
         Animated.parallel([
             Animated.timing(overlayOpacity, {
                 toValue: 1,
-                duration: 250,
-                useNativeDriver: true
+                duration: 200,
+                useNativeDriver: true,
             }),
             Animated.spring(cardScale, {
                 toValue: 1,
-                friction: 7,
-                tension: 15,
-                useNativeDriver: true
+                damping: 22,
+                stiffness: 260,
+                mass: 0.9,
+                useNativeDriver: true,
             }),
-            Animated.loop(
-                Animated.timing(orbitRotateCW, {
-                    toValue: 1,
-                    duration: 12000,
-                    useNativeDriver: true
-                })
-            ),
-            Animated.loop(
-                Animated.timing(orbitRotateCCW, {
-                    toValue: 1,
-                    duration: 8000,
-                    useNativeDriver: true
-                })
-            )
         ]).start();
 
-        // Play high-energy level up sound for popup
         soundRef.current?.playWin();
     };
 
     const handleCardFlip = () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         const toValue = cardFlipped ? 0 : 180;
-        
-        // Play audio
         soundRef.current?.playFlip();
 
         Animated.spring(cardRotation, {
-            toValue: toValue,
-            friction: 8,
-            tension: 10,
-            useNativeDriver: true
+            toValue,
+            damping: 18,
+            stiffness: 200,
+            mass: 0.9,
+            useNativeDriver: true,
         }).start();
 
         setCardFlipped(!cardFlipped);
@@ -357,24 +358,23 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
 
     const handleCloseCard = () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        
+
         Animated.parallel([
             Animated.timing(overlayOpacity, {
                 toValue: 0,
-                duration: 200,
-                useNativeDriver: true
+                duration: 170,
+                useNativeDriver: true,
             }),
             Animated.timing(cardScale, {
-                toValue: 0.3,
-                duration: 200,
-                useNativeDriver: true
-            })
+                toValue: 0.94,
+                duration: 170,
+                useNativeDriver: true,
+            }),
         ]).start(() => {
             setSelectedStudent(null);
         });
     };
 
-    // Card Rotation interpolation
     const frontRotate = cardRotation.interpolate({
         inputRange: [0, 180],
         outputRange: ['0deg', '180deg'],
@@ -387,197 +387,171 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
 
     const frontOpacity = cardRotation.interpolate({
         inputRange: [0, 89, 90, 180],
-        outputRange: [1, 1, 0, 0]
+        outputRange: [1, 1, 0, 0],
     });
 
     const backOpacity = cardRotation.interpolate({
         inputRange: [0, 89, 90, 180],
-        outputRange: [0, 0, 1, 1]
-    });
-
-    const orbitRotateCWInterpolate = orbitRotateCW.interpolate({
-        inputRange: [0, 1],
-        outputRange: ['0deg', '360deg']
-    });
-
-    const orbitRotateCCWInterpolate = orbitRotateCCW.interpolate({
-        inputRange: [0, 1],
-        outputRange: ['360deg', '0deg']
+        outputRange: [0, 0, 1, 1],
     });
 
     return (
-        <LinearGradient colors={['#0F0B20', '#05030A']} style={styles.container}>
+        <LinearGradient colors={['#090B12', '#101423', '#080A10']} style={styles.container}>
+            <StatusBar barStyle="light-content" />
             <SoundEffects ref={soundRef} />
-            
+
+            {/* Top Navigation Header */}
             <View style={styles.header}>
-                <TouchableOpacity 
-                    style={styles.headerLeftButton} 
+                <AppleTouchable
+                    style={styles.headerBackBtn}
                     onPress={() => navigation.navigate('Home')}
                 >
-                    <Ionicons name="chevron-back" size={24} color="#00F2FE" />
-                </TouchableOpacity>
-                <View style={{ flex: 1, alignItems: 'center' }}>
-                    <Text style={styles.headerSubtitle}>CYBER ARENA</Text>
-                    <Text style={styles.headerTitle} numberOfLines={1}>{className}</Text>
+                    <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+                </AppleTouchable>
+
+                <View style={styles.headerTitleWrap}>
+                    <Text style={styles.headerEyebrow}>CLASS ARENA</Text>
+                    <Text style={styles.headerTitle} numberOfLines={1}>
+                        {className}
+                    </Text>
                 </View>
+
                 <View style={{ width: 40 }} />
             </View>
 
-            {/* Sub-Header tag showing active exam */}
+            {/* Active Exam Pill */}
             {activeExam && !loading && (
-                <View style={styles.activeExamTagContainer}>
-                    <Text style={styles.activeExamLabel}>ACTIVE EXAM: </Text>
-                    <Text style={styles.activeExamName}>{activeExam.exam_name}</Text>
+                <View style={styles.examPill}>
+                    <Ionicons name="sparkles" size={13} color="#F5C451" />
+                    <Text style={styles.examPillText} numberOfLines={1}>
+                        {activeExam.exam_name}
+                        {activeExam.exam_type ? ` • ${activeExam.exam_type}` : ''}
+                    </Text>
                 </View>
             )}
 
             {loading ? (
                 <View style={styles.centerContainer}>
-                    <ActivityIndicator size="large" color="#FF6A00" />
-                    <Text style={styles.loadingText}>SYNCHRONIZING SCENARIO...</Text>
+                    <ActivityIndicator size="large" color="#0A84FF" />
+                    <Text style={styles.loadingText}>Loading class rankings...</Text>
                 </View>
             ) : (
-                <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={refreshing}
+                            onRefresh={onRefresh}
+                            tintColor="#0A84FF"
+                        />
+                    }
+                >
                     {leaderboard.length === 0 ? (
-                        <View style={styles.emptyState}>
-                            <Ionicons name="flash-outline" size={48} color="rgba(255,255,255,0.2)" />
-                            <Text style={styles.emptyStateText}>No ranking metrics published for this class.</Text>
+                        <View style={styles.emptyCard}>
+                            <View style={styles.emptyIconCircle}>
+                                <Ionicons name="trophy-outline" size={30} color="rgba(255,255,255,0.45)" />
+                            </View>
+                            <Text style={styles.emptyTitle}>No Rankings Yet</Text>
+                            <Text style={styles.emptySubtitle}>
+                                Rankings will appear here as soon as exam marks are published for your class.
+                            </Text>
                         </View>
                     ) : (
-                        <View style={styles.arena}>
-                                {leaderboard.map((student) => {
-                                    const isGold = student.rank === 1;
-                                    const isSilver = student.rank === 2;
-                                    const isBronze = student.rank === 3;
-                                    const isTop3 = student.rank <= 3;
-                                    
-                                    let tierBorderColor = 'rgba(0, 168, 255, 0.3)';
-                                    let rankLevelText = 'Other';
-                                    let rowColors = ['rgba(12, 10, 28, 0.85)', 'rgba(12, 10, 28, 0.85)'];
-                                    
-                                    let detailsBg = 'rgba(5, 3, 15, 0.8)';
-                                    let detailsBorder = '#00A8FF';
-                                    let studentNameColor = '#FFFFFF';
-                                    let rankLabelColor = '#00A8FF';
-                                    let medallionBg = 'rgba(0, 0, 0, 0.4)';
-                                    let medallionBorder = 'rgba(0, 168, 255, 0.3)';
-                                    let medallionIconColor = '#00A8FF';
-                                    let percentageValueColor = '#00A8FF';
-                                    let avatarBorderColor = '#00A8FF';
+                        <View style={styles.listSurface}>
+                            {leaderboard.map((student) => {
+                                const tier = getTierStyle(student.rank);
+                                const isCurrentUser = student.student_id === user?.id;
 
-                                    if (isGold) {
-                                        tierBorderColor = '#FFD700';
-                                        rankLevelText = 'Golden Avg';
-                                        detailsBorder = '#FFD700';
-                                        rankLabelColor = '#FFD700';
-                                        medallionBorder = 'rgba(255, 215, 0, 0.3)';
-                                        medallionIconColor = '#FFD700';
-                                        percentageValueColor = '#FFD700';
-                                        avatarBorderColor = '#FFD700';
-                                    } else if (isSilver) {
-                                        tierBorderColor = '#00F2FE';
-                                        rankLevelText = 'Silver Avg';
-                                        detailsBorder = '#00F2FE';
-                                        rankLabelColor = '#00F2FE';
-                                        medallionBorder = 'rgba(0, 242, 254, 0.3)';
-                                        medallionIconColor = '#00F2FE';
-                                        percentageValueColor = '#00F2FE';
-                                        avatarBorderColor = '#00F2FE';
-                                    } else if (isBronze) {
-                                        tierBorderColor = '#FF7A00';
-                                        rankLevelText = 'Bronze Avg';
-                                        detailsBorder = '#FF7A00';
-                                        rankLabelColor = '#FF7A00';
-                                        medallionBorder = 'rgba(255, 122, 0, 0.3)';
-                                        medallionIconColor = '#FF7A00';
-                                        percentageValueColor = '#FF7A00';
-                                        avatarBorderColor = '#FF7A00';
-                                    }
-
-                                    return (
-                                        <TouchableOpacity 
-                                            key={student.student_id}
-                                            activeOpacity={0.8}
-                                            onPress={() => handleRowClick(student)}
+                                return (
+                                    <AppleTouchable
+                                        key={student.student_id}
+                                        scaleTo={0.975}
+                                        onPress={() => handleRowClick(student)}
+                                        style={[
+                                            styles.studentCard,
+                                            { borderColor: isCurrentUser ? '#0A84FF' : tier.border },
+                                            isCurrentUser && styles.studentCardCurrent,
+                                        ]}
+                                    >
+                                        {/* Rank Indicator */}
+                                        <View
                                             style={[
-                                                styles.rowOuterBorder, 
-                                                { borderColor: tierBorderColor },
-                                                isGold && { shadowColor: '#FFD700', shadowOpacity: 0.6, shadowRadius: 10 },
-                                                isSilver && { shadowColor: '#00F2FE', shadowOpacity: 0.5, shadowRadius: 8 },
-                                                isBronze && { shadowColor: '#FF7A00', shadowOpacity: 0.5, shadowRadius: 8 }
+                                                styles.rankPill,
+                                                { backgroundColor: tier.accentSoft },
                                             ]}
                                         >
-                                            <LinearGradient
-                                                colors={rowColors as [string, string]}
-                                                start={{ x: 0, y: 0 }}
-                                                end={{ x: 1, y: 0 }}
-                                                style={styles.rowGradient}
-                                            >
-                                                {/* Column 1: Rank Box */}
-                                                <View style={styles.rowRankCol}>
-                                                    {isTop3 && (
-                                                        <Text style={styles.rowCrownEmoji}>👑</Text>
-                                                    )}
-                                                    <Text style={[styles.rankBracketText, { color: percentageValueColor }]}>
-                                                        [<Text style={styles.rankNumberText}>{student.rank}</Text>]
+                                            {student.rank <= 3 ? (
+                                                <Ionicons
+                                                    name={tier.medalIcon}
+                                                    size={15}
+                                                    color={tier.accent}
+                                                />
+                                            ) : (
+                                                <Text style={[styles.rankText, { color: tier.accent }]}>
+                                                    {student.rank}
+                                                </Text>
+                                            )}
+                                        </View>
+
+                                        {/* Student Portrait */}
+                                        <View
+                                            style={[
+                                                styles.avatarRing,
+                                                { borderColor: tier.accent },
+                                            ]}
+                                        >
+                                            {student.photo_url ? (
+                                                <Image
+                                                    source={{ uri: student.photo_url }}
+                                                    style={styles.avatarImage}
+                                                />
+                                            ) : (
+                                                <View style={styles.avatarFallback}>
+                                                    <Text style={styles.avatarInitial}>
+                                                        {student.full_name.charAt(0).toUpperCase()}
                                                     </Text>
                                                 </View>
+                                            )}
+                                        </View>
 
-                                                {/* Column 2: Avatar */}
-                                                <View style={styles.rowPhotoCol}>
-                                                    {isGold && (
-                                                        <Text style={styles.photoCrownEmoji}>👑</Text>
-                                                    )}
-                                                    <View style={[styles.rowPhotoFrame, { borderColor: avatarBorderColor }]}>
-                                                        {student.photo_url ? (
-                                                            <Image source={{ uri: student.photo_url }} style={styles.rowPhotoImg} />
-                                                        ) : (
-                                                            <View style={styles.rowPhotoPlaceholder}>
-                                                                <Text style={styles.rowPhotoPlaceholderText}>{student.full_name.charAt(0)}</Text>
-                                                            </View>
-                                                        )}
+                                        {/* Name & Tier */}
+                                        <View style={styles.studentInfoCol}>
+                                            <View style={styles.nameRow}>
+                                                <Text style={styles.studentName} numberOfLines={1}>
+                                                    {student.full_name}
+                                                </Text>
+                                                {isCurrentUser && (
+                                                    <View style={styles.youBadge}>
+                                                        <Text style={styles.youBadgeText}>You</Text>
                                                     </View>
-                                                </View>
+                                                )}
+                                            </View>
+                                            <Text style={styles.studentMeta} numberOfLines={1}>
+                                                Rank #{student.rank} • {tier.label} • {student.totalObtained}/{student.totalMax}
+                                            </Text>
+                                        </View>
 
-                                                {/* Column 3: Name & Rank Level Rectangular Text Box */}
-                                                <View style={[styles.rowDetailsCol, { backgroundColor: detailsBg, borderColor: detailsBorder }]}>
-                                                    <Text style={[styles.detailsHeaderLabel, { color: rankLabelColor }]}>
-                                                        STUDENT NAME
-                                                    </Text>
-                                                    <Text style={[styles.rowStudentName, { color: studentNameColor }]} numberOfLines={1}>
-                                                        {student.full_name.toUpperCase()}
-                                                     </Text>
-                                                    <Text style={[styles.rowRankLabel, { color: rankLabelColor }]}>
-                                                        {rankLevelText} • {student.rank <= 3 ? 'ELITE I' : 'CHAMP II'}
-                                                    </Text>
-                                                </View>
-
-                                                {/* Column 4: Medallion */}
-                                                <View style={styles.rowBadgeCol}>
-                                                    <View style={styles.medallionWrapper}>
-                                                        <View style={[styles.rowMedallion, { backgroundColor: medallionBg, borderColor: medallionBorder }]}>
-                                                            <Ionicons name="ribbon" size={12} color={medallionIconColor} />
-                                                        </View>
-                                                        <Text style={[styles.medallionLabel, { color: rankLabelColor }]}>MASTER RANK</Text>
-                                                    </View>
-                                                </View>
-
-                                                {/* Column 5: Percentage */}
-                                                <View style={styles.rowPercentageCol}>
-                                                    <Text style={[styles.percentageBracketText, { color: percentageValueColor }]}>
-                                                        [<Text style={styles.percentageValueText}>{student.avgMarks}</Text>]%
-                                                    </Text>
-                                                </View>
-                                            </LinearGradient>
-                                        </TouchableOpacity>
-                                    );
-                                })}
+                                        {/* Percentage Score */}
+                                        <View style={styles.scoreCol}>
+                                            <Text style={[styles.scoreValue, { color: tier.accent }]}>
+                                                {student.avgMarks}%
+                                            </Text>
+                                            <Ionicons
+                                                name="chevron-forward"
+                                                size={15}
+                                                color="rgba(255,255,255,0.35)"
+                                            />
+                                        </View>
+                                    </AppleTouchable>
+                                );
+                            })}
                         </View>
                     )}
                 </ScrollView>
             )}
 
-            {/* 3D Throw Card Popup Overlay Modal */}
+            {/* Apple-Style Interactive 3D Student Detail Card Modal */}
             <Modal
                 transparent
                 visible={selectedStudent !== null}
@@ -585,118 +559,248 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                 animationType="none"
             >
                 {selectedStudent && (() => {
-                    const rankStyles = getCardRankStyles(selectedStudent.rank);
+                    const tier = getTierStyle(selectedStudent.rank);
+
                     return (
-                        <Animated.View style={[styles.cardOverlay, { opacity: overlayOpacity }]}>
+                        <Animated.View style={[styles.modalScrim, { opacity: overlayOpacity }]}>
                             <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseCard} />
-                            
-                            <Animated.View style={[
-                                styles.throwCardContainer, 
-                                { 
-                                    transform: [
-                                        { scale: cardScale }
-                                    ]
-                                }
-                            ]}>
-                                <Pressable onPress={handleCardFlip} style={{ width: '100%', height: '100%' }}>
-                                    <View style={{ width: '100%', height: '100%', position: 'relative' }}>
-                                        {/* Front Side */}
-                                        <Animated.View style={[
-                                            styles.throwCardSide,
-                                            styles.throwCardFront,
-                                            { 
-                                                opacity: frontOpacity,
-                                                transform: [
-                                                    { perspective: 1000 },
-                                                    { rotateY: frontRotate }
-                                                ]
-                                            }
-                                        ]}>
-                                            <View style={[styles.cardExoskeleton, { borderColor: rankStyles.borderColor, shadowColor: rankStyles.borderColor, backgroundColor: rankStyles.panelBg }]}>
-                                                <Image source={require('../../../assets/images/hacker_card.png')} style={[StyleSheet.absoluteFill, { tintColor: rankStyles.tintColor }]} resizeMode="stretch" />
-                                                
-                                                {/* Portrait frame */}
-                                                <View style={[styles.hackerPortraitContainer, { borderColor: rankStyles.borderColor }]}>
-                                                    <Text style={[styles.hackerTagCircuit, { borderColor: rankStyles.borderColor, color: rankStyles.textColor, backgroundColor: rankStyles.circuitBg }]}>CIRCUIT</Text>
+
+                            <Animated.View
+                                style={[
+                                    styles.cardContainer,
+                                    { transform: [{ scale: cardScale }] },
+                                ]}
+                            >
+                                <Pressable
+                                    onPress={handleCardFlip}
+                                    style={{ width: '100%', height: '100%' }}
+                                >
+                                    <View style={styles.cardFlipStage}>
+                                        {/* FRONT SIDE */}
+                                        <Animated.View
+                                            style={[
+                                                styles.cardFace,
+                                                {
+                                                    opacity: frontOpacity,
+                                                    transform: [
+                                                        { perspective: 1200 },
+                                                        { rotateY: frontRotate },
+                                                    ],
+                                                },
+                                            ]}
+                                        >
+                                            <LinearGradient
+                                                colors={tier.cardGradient}
+                                                style={[
+                                                    styles.cardSurface,
+                                                    { borderColor: tier.border },
+                                                ]}
+                                            >
+                                                {/* Top Pill Bar */}
+                                                <View style={styles.cardTopRow}>
+                                                    <View
+                                                        style={[
+                                                            styles.cardRankChip,
+                                                            { backgroundColor: tier.accentSoft },
+                                                        ]}
+                                                    >
+                                                        <Ionicons
+                                                            name={tier.medalIcon}
+                                                            size={13}
+                                                            color={tier.accent}
+                                                        />
+                                                        <Text
+                                                            style={[
+                                                                styles.cardRankChipText,
+                                                                { color: tier.accent },
+                                                            ]}
+                                                        >
+                                                            Rank #{selectedStudent.rank} • {tier.tierName}
+                                                        </Text>
+                                                    </View>
+
+                                                    <View style={styles.flipHintPill}>
+                                                        <Ionicons
+                                                            name="repeat"
+                                                            size={13}
+                                                            color="rgba(255,255,255,0.65)"
+                                                        />
+                                                    </View>
+                                                </View>
+
+                                                {/* Portrait */}
+                                                <View
+                                                    style={[
+                                                        styles.cardPortraitFrame,
+                                                        { borderColor: tier.border },
+                                                    ]}
+                                                >
                                                     {selectedStudent.photo_url ? (
-                                                        <View style={{ width: '100%', height: '100%' }}>
-                                                            <Image source={{ uri: selectedStudent.photo_url }} style={styles.hackerPortraitImg} />
-                                                        </View>
+                                                        <Image
+                                                            source={{ uri: selectedStudent.photo_url }}
+                                                            style={styles.cardPortraitImg}
+                                                        />
                                                     ) : (
-                                                        <View style={[styles.hackerPortraitPlaceholder, { backgroundColor: '#021a05' }]}>
-                                                            <Text style={[styles.hackerPortraitPlaceholderText, { color: rankStyles.textColor }]}>{selectedStudent.full_name.charAt(0)}</Text>
+                                                        <View style={styles.cardPortraitFallback}>
+                                                            <Text
+                                                                style={[
+                                                                    styles.cardPortraitInitial,
+                                                                    { color: tier.accent },
+                                                                ]}
+                                                            >
+                                                                {selectedStudent.full_name.charAt(0).toUpperCase()}
+                                                            </Text>
                                                         </View>
                                                     )}
                                                 </View>
 
-                                                {/* Name banner cover */}
-                                                <View style={[styles.hackerNameBanner, { backgroundColor: rankStyles.panelBg, borderColor: rankStyles.borderColor }]}>
-                                                    <Text style={[styles.hackerNameText, { color: rankStyles.textColor }]}>{selectedStudent.full_name.toUpperCase()}</Text>
-                                                    <Text style={[styles.hackerSubText, { color: rankStyles.subTextColor }]}>{className.toUpperCase()}</Text>
-                                                </View>
-
-                                                {/* Stats Grid Display */}
-                                                <View style={[styles.hackerTerminalDisplay, { backgroundColor: rankStyles.panelBg, borderColor: rankStyles.statBoxBorder }]}>
-                                                    <View style={styles.hackerStatsGrid}>
-                                                        <View style={[styles.hackerStatBox, { borderColor: rankStyles.statBoxBorder }]}>
-                                                            <Text style={[styles.hackerStatLabel, { color: rankStyles.textColor }]}>RANK</Text>
-                                                            <Text style={styles.hackerStatValue}>#{selectedStudent.rank}</Text>
-                                                        </View>
-                                                        <View style={[styles.hackerStatBox, { borderColor: rankStyles.statBoxBorder }]}>
-                                                            <Text style={[styles.hackerStatLabel, { color: rankStyles.textColor }]}>AVG</Text>
-                                                            <Text style={styles.hackerStatValue}>{selectedStudent.avgMarks}%</Text>
-                                                        </View>
-                                                        <View style={[styles.hackerStatBox, { borderColor: rankStyles.statBoxBorder }]}>
-                                                            <Text style={[styles.hackerStatLabel, { color: rankStyles.textColor }]}>TIER</Text>
-                                                            <Text style={[styles.hackerStatValue, { fontSize: 10 }]}>
-                                                                {selectedStudent.rank === 1 ? 'ELITE' : selectedStudent.rank <= 3 ? 'ACE' : 'CHAMP'}
-                                                            </Text>
-                                                        </View>
-                                                    </View>
-                                                    <Text style={[styles.hackerStatusLine, { color: rankStyles.textColor }]}>
-                                                        STATUS :: {selectedStudent.rank <= 3 ? `[ ACTIVE // ELITE I ]` : `[ ACTIVE // CHAMP II ]`}
+                                                {/* Student Title */}
+                                                <View style={styles.cardIdentityBlock}>
+                                                    <Text style={styles.cardStudentName} numberOfLines={1}>
+                                                        {selectedStudent.full_name}
+                                                    </Text>
+                                                    <Text style={styles.cardClassLabel} numberOfLines={1}>
+                                                        {className}
+                                                        {activeExam ? ` • ${activeExam.exam_name}` : ''}
                                                     </Text>
                                                 </View>
-                                            </View>
+
+                                                {/* Apple Metric Tiles */}
+                                                <View style={styles.metricsRow}>
+                                                    <View style={styles.metricTile}>
+                                                        <Text style={styles.metricLabel}>AVERAGE</Text>
+                                                        <Text
+                                                            style={[
+                                                                styles.metricValue,
+                                                                { color: tier.accent },
+                                                            ]}
+                                                        >
+                                                            {selectedStudent.avgMarks}%
+                                                        </Text>
+                                                    </View>
+
+                                                    <View style={styles.metricTile}>
+                                                        <Text style={styles.metricLabel}>SCORE</Text>
+                                                        <Text style={styles.metricValue}>
+                                                            {selectedStudent.totalObtained}/{selectedStudent.totalMax}
+                                                        </Text>
+                                                    </View>
+
+                                                    <View style={styles.metricTile}>
+                                                        <Text style={styles.metricLabel}>SUBJECTS</Text>
+                                                        <Text style={styles.metricValue}>
+                                                            {selectedStudent.subjects.length}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+
+                                                <Text style={styles.tapCueText}>
+                                                    Tap card to view subject marks
+                                                </Text>
+                                            </LinearGradient>
                                         </Animated.View>
 
-                                        {/* Back Side */}
-                                        <Animated.View style={[
-                                            styles.throwCardSide,
-                                            styles.throwCardBack,
-                                            { 
-                                                opacity: backOpacity,
-                                                transform: [
-                                                    { perspective: 1000 },
-                                                    { rotateY: backRotate }
-                                                ]
-                                            }
-                                        ]}>
-                                            <View style={[styles.cardExoskeleton, { borderColor: rankStyles.borderColor, shadowColor: rankStyles.borderColor, backgroundColor: rankStyles.panelBg }]}>
-                                                <Image source={require('../../../assets/images/hacker_card.png')} style={[StyleSheet.absoluteFill, { tintColor: rankStyles.tintColor }]} resizeMode="stretch" />
-
-                                                {/* Decrypted terminal cover overlay */}
-                                                <View style={[styles.cardBackTerminal, { backgroundColor: rankStyles.panelBg, borderColor: rankStyles.statBoxBorder }]}>
-                                                    <Text style={styles.terminalCodeLine}><Text style={styles.codeBracket}>[ SYSTEM CORE // SUBJECT MARKS ]</Text></Text>
-                                                    <ScrollView style={{ flex: 1, width: '100%', marginVertical: 4 }} showsVerticalScrollIndicator={false}>
-                                                        {selectedStudent.subjects.map((sub, i) => (
-                                                            <Text key={i} style={[styles.terminalCodeLine, { color: rankStyles.textColor }]}>
-                                                                {sub.subject_code.toUpperCase()}_MKS = {sub.marks_obtained} / {sub.max_marks} <Text style={styles.codeComment}>[{sub.grade}]</Text>
-                                                            </Text>
-                                                        ))}
-                                                    </ScrollView>
-                                                    <Text style={[styles.terminalCodeLine, { marginTop: 6 }]}><Text style={styles.codeBracket}>[ DECRYPT COMPLETE // STATUS: PASS ]</Text></Text>
-                                                    <Text style={[styles.hackerTapHint, { color: rankStyles.subTextColor }]}>[TAP CARD // DECRYPT FRONT]</Text>
+                                        {/* BACK SIDE (Subject Marks Breakdown) */}
+                                        <Animated.View
+                                            style={[
+                                                styles.cardFace,
+                                                {
+                                                    opacity: backOpacity,
+                                                    transform: [
+                                                        { perspective: 1200 },
+                                                        { rotateY: backRotate },
+                                                    ],
+                                                },
+                                            ]}
+                                        >
+                                            <LinearGradient
+                                                colors={tier.cardGradient}
+                                                style={[
+                                                    styles.cardSurface,
+                                                    { borderColor: tier.border },
+                                                ]}
+                                            >
+                                                <View style={styles.cardTopRow}>
+                                                    <View>
+                                                        <Text style={styles.backEyebrow}>SUBJECT MARKS</Text>
+                                                        <Text style={styles.backTitle} numberOfLines={1}>
+                                                            {selectedStudent.full_name}
+                                                        </Text>
+                                                    </View>
+                                                    <View
+                                                        style={[
+                                                            styles.cardRankChip,
+                                                            { backgroundColor: tier.accentSoft },
+                                                        ]}
+                                                    >
+                                                        <Text
+                                                            style={[
+                                                                styles.cardRankChipText,
+                                                                { color: tier.accent },
+                                                            ]}
+                                                        >
+                                                            {selectedStudent.avgMarks}%
+                                                        </Text>
+                                                    </View>
                                                 </View>
-                                            </View>
+
+                                                <ScrollView
+                                                    style={styles.subjectsScroll}
+                                                    showsVerticalScrollIndicator={false}
+                                                >
+                                                    {selectedStudent.subjects.map((sub, i) => {
+                                                        const gradeColor = getGradeColor(sub.grade);
+                                                        return (
+                                                            <View key={i} style={styles.subjectRow}>
+                                                                <View style={{ flex: 1 }}>
+                                                                    <Text
+                                                                        style={styles.subjectName}
+                                                                        numberOfLines={1}
+                                                                    >
+                                                                        {sub.subject_name}
+                                                                    </Text>
+                                                                    <Text style={styles.subjectCode}>
+                                                                        {sub.subject_code}
+                                                                    </Text>
+                                                                </View>
+                                                                <Text style={styles.subjectMarks}>
+                                                                    {sub.marks_obtained}/{sub.max_marks}
+                                                                </Text>
+                                                                <View
+                                                                    style={[
+                                                                        styles.gradePill,
+                                                                        {
+                                                                            backgroundColor: `${gradeColor}22`,
+                                                                        },
+                                                                    ]}
+                                                                >
+                                                                    <Text
+                                                                        style={[
+                                                                            styles.gradePillText,
+                                                                            { color: gradeColor },
+                                                                        ]}
+                                                                    >
+                                                                        {sub.grade}
+                                                                    </Text>
+                                                                </View>
+                                                            </View>
+                                                        );
+                                                    })}
+                                                </ScrollView>
+
+                                                <Text style={styles.tapCueText}>
+                                                    Tap card to flip back
+                                                </Text>
+                                            </LinearGradient>
                                         </Animated.View>
                                     </View>
                                 </Pressable>
                             </Animated.View>
 
-                            <TouchableOpacity style={styles.closeOverlayBtn} onPress={handleCloseCard}>
-                                <Text style={styles.closeOverlayBtnText}>✕ CLOSE CARD</Text>
-                            </TouchableOpacity>
+                            <AppleTouchable style={styles.closeBtn} onPress={handleCloseCard}>
+                                <Ionicons name="close" size={20} color="#FFFFFF" />
+                                <Text style={styles.closeBtnText}>Close</Text>
+                            </AppleTouchable>
                         </Animated.View>
                     );
                 })()}
@@ -707,427 +811,417 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: { 
-        paddingTop: 60, 
-        paddingHorizontal: 15, 
-        paddingBottom: 10, 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        justifyContent: 'space-between' 
+    header: {
+        paddingTop: Platform.OS === 'ios' ? 58 : 42,
+        paddingHorizontal: 18,
+        paddingBottom: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
     },
-    headerLeftButton: {
+    headerBackBtn: {
         width: 40,
         height: 40,
-        justifyContent: 'center',
-        alignItems: 'flex-start',
-    },
-    headerSubtitle: { color: '#FF6A00', fontSize: 11, fontWeight: '700', letterSpacing: 3 },
-    headerTitle: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', marginTop: 4, letterSpacing: 1 },
-    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    loadingText: { color: '#FF6A00', fontSize: 13, marginTop: 15, letterSpacing: 2, fontWeight: '600' },
-    scrollContent: { paddingBottom: 100, paddingHorizontal: 15 },
-    activeExamTagContainer: {
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(255, 106, 0, 0.12)',
+        borderRadius: 20,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
         borderWidth: 1,
-        borderColor: 'rgba(255, 106, 0, 0.3)',
-        borderRadius: 8,
-        paddingVertical: 6,
-        paddingHorizontal: 12,
-        marginHorizontal: 20,
-        marginBottom: 15,
-        alignSelf: 'center'
+        borderColor: 'rgba(255, 255, 255, 0.12)',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
-    activeExamLabel: { color: 'rgba(255, 255, 255, 0.5)', fontSize: 11, fontWeight: '800' },
-    activeExamName: { color: '#FFD700', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
-    emptyState: { alignItems: 'center', padding: 80, marginTop: 40 },
-    emptyStateText: { color: 'rgba(255, 255, 255, 0.4)', textAlign: 'center', fontSize: 14, marginTop: 12, lineHeight: 20 },
-    arena: { 
-        marginTop: 10,
-        backgroundColor: 'rgba(20, 10, 35, 0.85)',
-        borderWidth: 2,
-        borderColor: '#FF6A00',
-        borderRadius: 24,
-        padding: 16
+    headerTitleWrap: {
+        flex: 1,
+        alignItems: 'center',
+        paddingHorizontal: 10,
     },
-
-    // Row styles
-    rowOuterBorder: {
-        borderWidth: 1.5,
-        borderRadius: 16,
-        marginBottom: 12,
-        overflow: 'hidden'
+    headerEyebrow: {
+        fontSize: 10.5,
+        fontWeight: '700',
+        letterSpacing: 1.4,
+        color: 'rgba(255, 255, 255, 0.55)',
     },
-    rowGradient: {
+    headerTitle: {
+        fontSize: 22,
+        fontWeight: '800',
+        color: '#FFFFFF',
+        letterSpacing: -0.4,
+        marginTop: 2,
+    },
+    examPill: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 14,
-        paddingHorizontal: 16
+        alignSelf: 'center',
+        gap: 6,
+        backgroundColor: 'rgba(255, 255, 255, 0.07)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.12)',
+        borderRadius: 999,
+        paddingVertical: 6,
+        paddingHorizontal: 14,
+        marginBottom: 14,
     },
-    rowRankCol: {
-        width: 44,
+    examPillText: {
+        color: 'rgba(255, 255, 255, 0.88)',
+        fontSize: 12.5,
+        fontWeight: '600',
+    },
+    centerContainer: {
+        flex: 1,
+        justifyContent: 'center',
         alignItems: 'center',
-        justifyContent: 'center'
+        gap: 12,
     },
-    badgeCircle: {
+    loadingText: {
+        color: 'rgba(255, 255, 255, 0.65)',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    scrollContent: {
+        paddingHorizontal: 16,
+        paddingTop: 4,
+        paddingBottom: 112,
+    },
+    emptyCard: {
+        marginTop: 32,
+        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.1)',
+        padding: 32,
+        alignItems: 'center',
+    },
+    emptyIconCircle: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        backgroundColor: 'rgba(255, 255, 255, 0.06)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 14,
+    },
+    emptyTitle: {
+        fontSize: 17,
+        fontWeight: '700',
+        color: '#FFFFFF',
+        letterSpacing: -0.2,
+    },
+    emptySubtitle: {
+        marginTop: 6,
+        fontSize: 13.5,
+        lineHeight: 19,
+        color: 'rgba(255, 255, 255, 0.55)',
+        textAlign: 'center',
+    },
+    listSurface: {
+        gap: 10,
+    },
+    studentCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.055)',
+        borderWidth: 1,
+        borderRadius: 18,
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        gap: 12,
+    },
+    studentCardCurrent: {
+        backgroundColor: 'rgba(10, 132, 255, 0.12)',
+    },
+    rankPill: {
         width: 32,
         height: 32,
-        borderRadius: 16,
-        alignItems: 'center',
+        borderRadius: 11,
         justifyContent: 'center',
-        borderWidth: 1.5
+        alignItems: 'center',
     },
-    badgeText: {
-        fontSize: 13,
-        fontWeight: '900',
-        fontStyle: 'italic'
-    },
-    rankNumNormal: {
-        fontSize: 16,
+    rankText: {
+        fontSize: 14,
         fontWeight: '800',
-        color: 'rgba(255,255,255,0.6)'
+        fontVariant: ['tabular-nums'],
     },
-    rowPhotoCol: {
-        width: 54,
-        alignItems: 'center',
-        justifyContent: 'center'
-    },
-    rowPhotoFrame: {
-        width: 42,
-        height: 42,
-        borderRadius: 8,
+    avatarRing: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
         borderWidth: 1.5,
-        overflow: 'hidden',
-        backgroundColor: 'rgba(255,255,255,0.05)'
+        padding: 1.5,
+        backgroundColor: 'rgba(255, 255, 255, 0.06)',
     },
-    rowPhotoImg: {
+    avatarImage: {
         width: '100%',
         height: '100%',
-        resizeMode: 'cover'
+        borderRadius: 20,
     },
-    rowPhotoPlaceholder: {
+    avatarFallback: {
         width: '100%',
         height: '100%',
-        alignItems: 'center',
+        borderRadius: 20,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
         justifyContent: 'center',
-        backgroundColor: 'rgba(255,255,255,0.1)'
+        alignItems: 'center',
     },
-    rowPhotoPlaceholderText: {
+    avatarInitial: {
         color: '#FFFFFF',
         fontSize: 16,
-        fontWeight: '700'
+        fontWeight: '700',
     },
-    rowDetailsCol: {
-        flex: 2.2,
-        justifyContent: 'center',
-        paddingVertical: 6,
-        paddingHorizontal: 12,
-        borderWidth: 1,
-        borderRadius: 8,
-        marginHorizontal: 10
+    studentInfoCol: {
+        flex: 1,
+        minWidth: 0,
     },
-    rowRankLabel: {
-        fontSize: 8,
-        fontWeight: '800',
-        textTransform: 'uppercase',
-        letterSpacing: 0.5
-    },
-    rowStudentName: {
-        fontSize: 14,
-        fontWeight: '800',
-        marginTop: 2
-    },
-    rowBadgeCol: {
-        flex: 1.5,
-        alignItems: 'center',
-        justifyContent: 'center'
-    },
-    rowMedallion: {
+    nameRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        borderWidth: 1,
-        borderRadius: 16,
-        paddingVertical: 4,
-        paddingHorizontal: 10,
-        gap: 4
+        gap: 6,
     },
-    medallionValue: {
-        fontSize: 9,
-        fontWeight: '700'
+    studentName: {
+        color: '#FFFFFF',
+        fontSize: 15.5,
+        fontWeight: '700',
+        letterSpacing: -0.2,
+        flexShrink: 1,
     },
-    rowPercentageCol: {
-        flex: 1.2,
-        alignItems: 'flex-end',
-        justifyContent: 'center'
+    youBadge: {
+        backgroundColor: '#0A84FF',
+        borderRadius: 999,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
     },
-    percentageLabel: {
-        color: 'rgba(255,255,255,0.4)',
-        fontSize: 7,
-        fontWeight: '600'
+    youBadgeText: {
+        color: '#FFFFFF',
+        fontSize: 10,
+        fontWeight: '700',
     },
-    percentageValue: {
-        fontSize: 16,
-        fontWeight: '900'
+    studentMeta: {
+        color: 'rgba(255, 255, 255, 0.56)',
+        fontSize: 12,
+        fontWeight: '500',
+        marginTop: 2,
+        fontVariant: ['tabular-nums'],
     },
-    rowCrownEmoji: {
-        position: 'absolute',
-        top: -10,
-        fontSize: 14,
-        zIndex: 10
-    },
-    photoCrownEmoji: {
-        position: 'absolute',
-        top: -12,
-        fontSize: 14,
-        zIndex: 10
-    },
-    rankBracketText: {
-        fontSize: 20,
-        fontWeight: '300',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
-    },
-    rankNumberText: {
-        fontWeight: '900',
-        fontSize: 22
-    },
-    percentageBracketText: {
-        fontSize: 18,
-        fontWeight: '300',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
-    },
-    percentageValueText: {
-        fontWeight: '900',
-        fontSize: 20
-    },
-    detailsHeaderLabel: {
-        fontSize: 7,
-        fontWeight: '800',
-        letterSpacing: 0.5,
-        textTransform: 'uppercase',
-        marginBottom: 2
-    },
-    medallionWrapper: {
+    scoreCol: {
+        flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center'
+        gap: 4,
     },
-    medallionLabel: {
-        fontSize: 5,
+    scoreValue: {
+        fontSize: 17,
         fontWeight: '800',
-        textTransform: 'uppercase',
-        marginTop: 3,
-        letterSpacing: 0.2
+        letterSpacing: -0.3,
+        fontVariant: ['tabular-nums'],
     },
 
-    // 3D Throw Card Popup Overlay Modal
-    cardOverlay: {
+    // Modal & 3D Flip Card
+    modalScrim: {
         flex: 1,
-        backgroundColor: 'rgba(3, 2, 7, 0.9)',
+        backgroundColor: 'rgba(5, 7, 13, 0.84)',
         justifyContent: 'center',
-        alignItems: 'center'
+        alignItems: 'center',
+        paddingHorizontal: 22,
     },
-    throwCardContainer: {
-        width: 250,
-        height: 572,
+    cardContainer: {
+        width: '100%',
+        maxWidth: 332,
+        height: 458,
     },
-    throwCardSide: {
-        position: 'absolute',
+    cardFlipStage: {
         width: '100%',
         height: '100%',
-        borderRadius: 12,
-        backfaceVisibility: 'hidden'
-    },
-    throwCardFront: {
-        zIndex: 2
-    },
-    throwCardBack: {
-        zIndex: 1
-    },
-    cardExoskeleton: {
-        width: '100%',
-        height: '100%',
-        borderRadius: 12,
-        borderWidth: 2,
-        borderColor: '#00ff66',
-        backgroundColor: '#020904',
         position: 'relative',
-        shadowColor: '#00ff66',
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.4,
-        shadowRadius: 15,
-        elevation: 8,
     },
-    hackerPortraitContainer: {
+    cardFace: {
         position: 'absolute',
-        top: '5.6%',
-        left: '8.5%',
-        width: '83%',
-        height: '57.8%',
-        borderWidth: 1.5,
-        borderColor: '#00ff66',
-        borderRadius: 4,
-        overflow: 'hidden',
+        width: '100%',
+        height: '100%',
+        backfaceVisibility: 'hidden',
     },
-    hackerTagCircuit: {
-        position: 'absolute',
-        top: 6,
-        left: 6,
-        backgroundColor: 'rgba(0, 255, 102, 0.25)',
+    cardSurface: {
+        flex: 1,
+        borderRadius: 28,
         borderWidth: 1,
-        borderColor: '#00ff66',
-        color: '#00ff66',
-        fontSize: 8,
-        paddingHorizontal: 6,
-        paddingVertical: 1,
-        borderRadius: 2,
-        zIndex: 5,
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+        padding: 20,
+        justifyContent: 'space-between',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 18 },
+        shadowOpacity: 0.45,
+        shadowRadius: 28,
+        elevation: 14,
     },
-    hackerPortraitImg: {
+    cardTopRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+    },
+    cardRankChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 11,
+        paddingVertical: 6,
+        borderRadius: 999,
+    },
+    cardRankChipText: {
+        fontSize: 12,
+        fontWeight: '700',
+        letterSpacing: 0.2,
+    },
+    flipHintPill: {
+        width: 30,
+        height: 30,
+        borderRadius: 15,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    cardPortraitFrame: {
+        width: 152,
+        height: 152,
+        borderRadius: 26,
+        borderWidth: 1.5,
+        alignSelf: 'center',
+        overflow: 'hidden',
+        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    },
+    cardPortraitImg: {
         width: '100%',
         height: '100%',
         resizeMode: 'cover',
-        opacity: 0.95
     },
-    hackerPortraitPlaceholder: {
-        width: '100%',
-        height: '100%',
+    cardPortraitFallback: {
+        flex: 1,
         justifyContent: 'center',
-        alignItems: 'center'
-    },
-    hackerPortraitPlaceholderText: {
-        fontSize: 54,
-        fontWeight: '900',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
-    },
-    hackerNameBanner: {
-        position: 'absolute',
-        top: '64.5%',
-        left: '9%',
-        width: '82%',
-        height: '13.5%',
-        backgroundColor: 'rgba(0, 20, 5, 0.9)',
-        borderWidth: 1.5,
-        borderColor: '#00ff66',
         alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 4
     },
-    hackerNameText: {
-        fontSize: 14,
-        fontWeight: '900',
-        color: '#00ff66',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-        letterSpacing: 1
+    cardPortraitInitial: {
+        fontSize: 56,
+        fontWeight: '800',
     },
-    hackerSubText: {
+    cardIdentityBlock: {
+        alignItems: 'center',
+        gap: 4,
+    },
+    cardStudentName: {
+        fontSize: 22,
+        fontWeight: '800',
+        color: '#FFFFFF',
+        letterSpacing: -0.4,
+        textAlign: 'center',
+    },
+    cardClassLabel: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: 'rgba(255, 255, 255, 0.6)',
+        textAlign: 'center',
+    },
+    metricsRow: {
+        flexDirection: 'row',
+        gap: 8,
+    },
+    metricTile: {
+        flex: 1,
+        backgroundColor: 'rgba(255, 255, 255, 0.06)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.09)',
+        borderRadius: 14,
+        paddingVertical: 10,
+        paddingHorizontal: 6,
+        alignItems: 'center',
+    },
+    metricLabel: {
         fontSize: 10,
         fontWeight: '700',
-        color: '#ffffff',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-        marginTop: 2
+        letterSpacing: 0.8,
+        color: 'rgba(255, 255, 255, 0.5)',
     },
-    hackerTerminalDisplay: {
-        position: 'absolute',
-        top: '79.5%',
-        left: '9%',
-        width: '82%',
-        height: '15.5%',
-        backgroundColor: 'rgba(0, 8, 2, 0.95)',
-        borderWidth: 1,
-        borderColor: 'rgba(0, 255, 102, 0.3)',
-        borderRadius: 4,
-        padding: 6,
-        justifyContent: 'center',
-        alignItems: 'center'
-    },
-    cardBackTerminal: {
-        position: 'absolute',
-        top: '5.6%',
-        left: '8.5%',
-        width: '83%',
-        height: '89.5%',
-        backgroundColor: 'rgba(0, 8, 2, 0.95)',
-        borderWidth: 1,
-        borderColor: 'rgba(0, 255, 102, 0.3)',
-        borderRadius: 4,
-        padding: 12,
-        justifyContent: 'flex-start',
-        alignItems: 'flex-start'
-    },
-    terminalCodeLine: {
-        fontSize: 10,
-        color: '#00ff66',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-        lineHeight: 14,
-        marginBottom: 2
-    },
-    codeBracket: {
-        color: '#ffd700',
-        fontWeight: 'bold'
-    },
-    codeComment: {
-        color: 'rgba(0, 255, 102, 0.5)',
-        fontStyle: 'italic'
-    },
-    hackerTapHint: {
-        fontSize: 8,
-        color: 'rgba(0, 255, 102, 0.4)',
-        textAlign: 'center',
-        letterSpacing: 1,
-        width: '100%',
-        marginTop: 6,
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
-    },
-    closeOverlayBtn: {
-        backgroundColor: 'rgba(255, 106, 0, 0.15)',
-        borderWidth: 2,
-        borderColor: '#FF6A00',
-        paddingVertical: 10,
-        paddingHorizontal: 24,
-        borderRadius: 20,
-        marginTop: 20
-    },
-    closeOverlayBtnText: {
-        color: '#FFFFFF',
-        fontSize: 11,
+    metricValue: {
+        fontSize: 15,
         fontWeight: '800',
-        letterSpacing: 1
+        color: '#FFFFFF',
+        marginTop: 3,
+        fontVariant: ['tabular-nums'],
     },
-    hackerStatsGrid: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        gap: 4,
-        marginBottom: 4,
-        width: '100%',
+    tapCueText: {
+        fontSize: 11.5,
+        fontWeight: '600',
+        color: 'rgba(255, 255, 255, 0.45)',
+        textAlign: 'center',
     },
-    hackerStatBox: {
+
+    // Back Face Subject Marks
+    backEyebrow: {
+        fontSize: 10,
+        fontWeight: '700',
+        letterSpacing: 1.1,
+        color: 'rgba(255, 255, 255, 0.5)',
+    },
+    backTitle: {
+        fontSize: 18,
+        fontWeight: '800',
+        color: '#FFFFFF',
+        letterSpacing: -0.3,
+        marginTop: 2,
+    },
+    subjectsScroll: {
         flex: 1,
-        borderWidth: 1,
-        borderRadius: 4,
-        paddingVertical: 2,
+        marginVertical: 12,
+    },
+    subjectRow: {
+        flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(0, 8, 2, 0.4)',
+        backgroundColor: 'rgba(255, 255, 255, 0.055)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.08)',
+        borderRadius: 12,
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+        marginBottom: 8,
+        gap: 10,
     },
-    hackerStatLabel: {
-        fontSize: 7,
-        fontWeight: 'bold',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    subjectName: {
+        color: '#FFFFFF',
+        fontSize: 13.5,
+        fontWeight: '700',
     },
-    hackerStatValue: {
+    subjectCode: {
+        color: 'rgba(255, 255, 255, 0.45)',
         fontSize: 11,
-        fontWeight: 'bold',
-        color: '#ffffff',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+        fontWeight: '500',
         marginTop: 1,
     },
-    hackerStatusLine: {
-        fontSize: 8,
-        fontWeight: 'bold',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-        textAlign: 'center',
-        letterSpacing: 0.5,
-    }
+    subjectMarks: {
+        color: 'rgba(255, 255, 255, 0.9)',
+        fontSize: 13.5,
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
+    },
+    gradePill: {
+        minWidth: 34,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 8,
+        alignItems: 'center',
+    },
+    gradePillText: {
+        fontSize: 12,
+        fontWeight: '800',
+    },
+    closeBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 18,
+        paddingVertical: 10,
+        paddingHorizontal: 20,
+        borderRadius: 999,
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.18)',
+    },
+    closeBtnText: {
+        color: '#FFFFFF',
+        fontSize: 14,
+        fontWeight: '700',
+    },
 });

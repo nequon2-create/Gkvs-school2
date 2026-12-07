@@ -54,7 +54,7 @@ const EXAM_GRADIENTS: [string, string][] = [
 ];
 
 export default function ParentExamsScreen() {
-    const { user } = useAuthStore();
+    const { user, syncUserSession } = useAuthStore();
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [exams, setExams] = useState<TimetableWithSchedules[]>([]);
@@ -63,35 +63,57 @@ export default function ParentExamsScreen() {
     const classId = user?.class_id;
 
     const fetchExams = useCallback(async () => {
-        if (!classId) {
+        try {
+            let resolvedClassId = classId;
+
+            if (!resolvedClassId && user?.id) {
+                const { data: studentRow } = await supabase
+                    .from('students')
+                    .select('class_id, academic_year_id')
+                    .eq('id', user.id)
+                    .maybeSingle();
+
+                if (studentRow?.class_id) {
+                    resolvedClassId = studentRow.class_id;
+                    await syncUserSession({
+                        class_id: studentRow.class_id,
+                        academic_year_id: studentRow.academic_year_id || undefined,
+                    });
+                }
+            }
+
+            if (!resolvedClassId) {
+                setExams([]);
+                return;
+            }
+
+            // 1-Month Auto-Cleanup rule: filter out exam timetables older than 30 days
+            const oneMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+            const { data } = await supabase
+                .from('exam_timetables')
+                .select('*, exam_schedules(*, subjects(subject_name, subject_code))')
+                .eq('is_published', true)
+                .eq('class_id', resolvedClassId)
+                .or(`end_date.gte.${oneMonthAgo},end_date.is.null`)
+                .order('start_date', { ascending: true });
+
+            // Sort schedules by date inside each exam
+            const sortedExams = (data ?? []).map(exam => ({
+                ...exam,
+                exam_schedules: (exam.exam_schedules || []).sort((a: ExamSchedule, b: ExamSchedule) =>
+                    new Date(a.exam_date).getTime() - new Date(b.exam_date).getTime()
+                )
+            }));
+
+            setExams(sortedExams as TimetableWithSchedules[]);
+        } catch (e) {
+            console.error('Error fetching exams:', e);
+        } finally {
             setLoading(false);
             setRefreshing(false);
-            return;
         }
-
-        // 1-Month Auto-Cleanup rule: filter out / delete exam timetables older than 30 days
-        const oneMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-
-        const { data } = await supabase
-            .from('exam_timetables')
-            .select('*, exam_schedules(*, subjects(subject_name, subject_code))')
-            .eq('is_published', true)
-            .eq('class_id', classId)
-            .gte('end_date', oneMonthAgo)
-            .order('start_date', { ascending: true });
-
-        // Sort schedules by date inside each exam
-        const sortedExams = (data ?? []).map(exam => ({
-            ...exam,
-            exam_schedules: (exam.exam_schedules || []).sort((a: ExamSchedule, b: ExamSchedule) =>
-                new Date(a.exam_date).getTime() - new Date(b.exam_date).getTime()
-            )
-        }));
-
-        setExams(sortedExams as TimetableWithSchedules[]);
-        setLoading(false);
-        setRefreshing(false);
-    }, [classId]);
+    }, [classId, user?.id, syncUserSession]);
 
     useEffect(() => {
         let mounted = true;

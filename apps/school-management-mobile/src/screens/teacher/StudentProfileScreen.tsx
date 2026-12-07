@@ -5,6 +5,8 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
+import { getCurrentWeekDays, buildWeeklyAttendance, WeeklyAttendanceItem } from '../../utils/dateUtils';
+import { getKarnatakaGradeInfo, getKarnatakaPercentage } from '../../utils/karnatakaBoard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, Student, SchoolClass } from '../../types';
 import MarksCard from '../../components/MarksCard';
@@ -21,6 +23,9 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
     const [schoolClass, setSchoolClass] = useState<SchoolClass | null>(null);
     const [allClasses, setAllClasses] = useState<SchoolClass[]>([]);
     const [attendanceStats, setAttendanceStats] = useState({ total: 0, present: 0 });
+    const [weeklyAttendance, setWeeklyAttendance] = useState<WeeklyAttendanceItem[]>(() =>
+        buildWeeklyAttendance(getCurrentWeekDays(), [])
+    );
     const [marks, setMarks] = useState<any[]>([]);
     const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
 
@@ -55,32 +60,43 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
 
             const { data: attData } = await supabase
                 .from('student_attendance')
-                .select('is_present')
+                .select('date, is_present')
                 .eq('student_id', studentId);
             const total = attData?.length ?? 0;
             const present = attData?.filter((a) => a.is_present === true).length ?? 0;
             setAttendanceStats({ total, present });
+            setWeeklyAttendance(buildWeeklyAttendance(getCurrentWeekDays(), attData || []));
         }
 
-        // Fetch marks history
+        // Fetch marks history grouped by exam
         const { data: marksData } = await supabase
             .from('marks')
             .select(`
                 id,
                 marks_obtained,
-                grade,
-                exams (id, exam_name, total_marks, exam_date)
+                max_marks,
+                exams (id, exam_name, exam_date, is_published)
             `)
             .eq('student_id', studentId)
             .order('created_at', { ascending: false });
 
         if (marksData) {
-            const uniqueExamsMap = new Map();
-            marksData.forEach(m => {
+            const uniqueExamsMap = new Map<string, any>();
+            marksData.forEach((m: any) => {
                 const examObj = Array.isArray(m.exams) ? m.exams[0] : m.exams;
-                if (examObj && !uniqueExamsMap.has(examObj.id)) {
-                    uniqueExamsMap.set(examObj.id, examObj);
+                if (!examObj) return;
+                if (!uniqueExamsMap.has(examObj.id)) {
+                    uniqueExamsMap.set(examObj.id, {
+                        id: examObj.id,
+                        exam_name: examObj.exam_name,
+                        exam_date: examObj.exam_date,
+                        marks_obtained: 0,
+                        total_marks: 0,
+                    });
                 }
+                const entry = uniqueExamsMap.get(examObj.id);
+                entry.marks_obtained += Number(m.marks_obtained) || 0;
+                entry.total_marks += Number(m.max_marks) > 0 ? Number(m.max_marks) : 100;
             });
             setMarks(Array.from(uniqueExamsMap.values()));
         }
@@ -299,6 +315,42 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
                     </View>
                 </View>
 
+                {/* Weekly Attendance */}
+                <View style={styles.infoCard}>
+                    <View style={styles.weeklyHeaderRow}>
+                        <Text style={[styles.infoHeader, { marginBottom: 0 }]}>Weekly Attendance</Text>
+                        <View style={styles.weeklyAvgBadge}>
+                            <Text style={styles.weeklyAvgText}>{attendancePct}% Avg</Text>
+                        </View>
+                    </View>
+                    <View style={styles.weeklyRow}>
+                        {weeklyAttendance.map((item) => {
+                            const isPresent = item.status === 'Present';
+                            const isAbsent = item.status === 'Absent';
+                            return (
+                                <View key={item.date} style={styles.weeklyDayCol}>
+                                    <View
+                                        style={[
+                                            styles.weeklyPill,
+                                            isPresent && styles.weeklyPillPresent,
+                                            isAbsent && styles.weeklyPillAbsent,
+                                        ]}
+                                    >
+                                        {isPresent ? (
+                                            <Ionicons name="checkmark" size={16} color="#10B981" />
+                                        ) : isAbsent ? (
+                                            <Ionicons name="close" size={16} color="#EF4444" />
+                                        ) : (
+                                            <Text style={styles.weeklyDash}>–</Text>
+                                        )}
+                                    </View>
+                                    <Text style={styles.weeklyDayLabel}>{item.day}</Text>
+                                </View>
+                            );
+                        })}
+                    </View>
+                </View>
+
                 {/* Info Section */}
                 <View style={styles.infoCard}>
                     <Text style={styles.infoHeader}>Student Information</Text>
@@ -328,20 +380,26 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
                 {marks.length > 0 && (
                     <View style={[styles.infoCard, { marginTop: 16 }]}>
                         <Text style={styles.infoHeader}>Recent Exam Results</Text>
-                        {marks.map((exam) => (
-                            <TouchableOpacity
-                                key={exam.id}
-                                style={styles.infoRow}
-                                onPress={() => setSelectedExamId(exam.id)}
-                            >
-                                <Ionicons name="document-text-outline" size={18} color="#2D7D46" style={styles.infoIcon} />
-                                <View style={styles.infoText}>
-                                    <Text style={styles.infoLabel}>{exam.exam_name}</Text>
-                                    <Text style={styles.infoValue}>Marks: {exam.marks_obtained} / {exam.total_marks}</Text>
-                                </View>
-                                <Ionicons name="chevron-forward-outline" size={16} color="#A0AEC0" />
-                            </TouchableOpacity>
-                        ))}
+                        {marks.map((exam) => {
+                            const pct = getKarnatakaPercentage(exam.marks_obtained, exam.total_marks);
+                            const gradeInfo = getKarnatakaGradeInfo(exam.marks_obtained, exam.total_marks);
+                            return (
+                                <TouchableOpacity
+                                    key={exam.id}
+                                    style={styles.infoRow}
+                                    onPress={() => setSelectedExamId(exam.id)}
+                                >
+                                    <Ionicons name="document-text-outline" size={18} color="#2D7D46" style={styles.infoIcon} />
+                                    <View style={styles.infoText}>
+                                        <Text style={styles.infoLabel}>{exam.exam_name}</Text>
+                                        <Text style={styles.infoValue}>
+                                            {exam.marks_obtained} / {exam.total_marks} ({pct}% • Grade {gradeInfo.grade} • Pt {gradeInfo.point})
+                                        </Text>
+                                    </View>
+                                    <Ionicons name="chevron-forward-outline" size={16} color="#A0AEC0" />
+                                </TouchableOpacity>
+                            );
+                        })}
                     </View>
                 )}
 
@@ -558,6 +616,25 @@ const styles = StyleSheet.create({
         backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, elevation: 2,
     },
     infoHeader: { fontSize: 15, fontWeight: '700', color: '#2D3748', marginBottom: 14 },
+    weeklyHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+    weeklyAvgBadge: { backgroundColor: '#ECFDF5', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+    weeklyAvgText: { fontSize: 12, fontWeight: '700', color: '#059669' },
+    weeklyRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
+    weeklyDayCol: { flex: 1, alignItems: 'center', gap: 6 },
+    weeklyPill: {
+        width: '100%',
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: '#F1F5F9',
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    weeklyPillPresent: { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
+    weeklyPillAbsent: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+    weeklyDash: { fontSize: 14, fontWeight: '600', color: '#94A3B8' },
+    weeklyDayLabel: { fontSize: 11, fontWeight: '600', color: '#64748B' },
     infoRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F4F8' },
     infoIcon: { marginRight: 12, marginTop: 2 },
     infoText: { flex: 1 },

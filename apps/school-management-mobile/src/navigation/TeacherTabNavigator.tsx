@@ -23,6 +23,7 @@ export default function TeacherTabNavigator() {
         <Tab.Navigator
             screenOptions={({ route }) => ({
                 headerShown: false,
+                tabBarHideOnKeyboard: true,
                 tabBarActiveTintColor: ACTIVE_COLOR,
                 tabBarInactiveTintColor: INACTIVE_COLOR,
                 tabBarStyle: {

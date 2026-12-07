@@ -14,7 +14,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 const { width } = Dimensions.get('window');
 
 export default function ParentHomeworkScreen({ navigation }: any) {
-    const { user } = useAuthStore();
+    const { user, syncUserSession } = useAuthStore();
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [homework, setHomework] = useState<any[]>([]);
@@ -103,26 +103,46 @@ export default function ParentHomeworkScreen({ navigation }: any) {
 
     const fetchHomework = async () => {
         try {
-            if (user?.class_id) {
+            let resolvedClassId = user?.class_id;
+
+            if (!resolvedClassId && user?.id) {
+                const { data: studentRow } = await supabase
+                    .from('students')
+                    .select('class_id, academic_year_id')
+                    .eq('id', user.id)
+                    .maybeSingle();
+
+                if (studentRow?.class_id) {
+                    resolvedClassId = studentRow.class_id;
+                    await syncUserSession({
+                        class_id: studentRow.class_id,
+                        academic_year_id: studentRow.academic_year_id || undefined,
+                    });
+                }
+            }
+
+            if (resolvedClassId) {
                 // 48-hour auto-removal filter
                 const fortyEightHoursAgo = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 
                 const { data: hwData } = await supabase
                     .from('homework')
                     .select('*, teachers(id, full_name, photo_url, subjects)')
-                    .eq('class_id', user.class_id)
+                    .eq('class_id', resolvedClassId)
                     .gte('created_at', fortyEightHoursAgo)
                     .order('created_at', { ascending: false });
                 
                 // Filter homework based on individual target student_ids
-                const studentId = user.id;
+                const studentId = user?.id;
                 const filteredHw = (hwData ?? []).filter((hw: any) => 
                     !hw.student_ids || 
                     hw.student_ids.length === 0 || 
-                    hw.student_ids.includes(studentId)
+                    (studentId && hw.student_ids.includes(studentId))
                 );
                 
                 setHomework(filteredHw);
+            } else {
+                setHomework([]);
             }
         } catch (e) {
             console.error('Fetch homework error:', e);
@@ -151,17 +171,17 @@ export default function ParentHomeworkScreen({ navigation }: any) {
 
         setDownloading(true);
         try {
-            // Dynamic import of expo-media-library to avoid web bundling / startup errors
-            const MediaLibrary = require('expo-media-library');
+            // Dynamic import of expo-media-library (SDK 58 class-based API) to avoid web bundling issues
+            const { Asset, Album, requestPermissionsAsync } = require('expo-media-library');
 
             let permissionGranted = false;
             try {
-                const { status } = await MediaLibrary.requestPermissionsAsync(true, ['photo']);
-                permissionGranted = (status === 'granted');
+                const { status } = await requestPermissionsAsync(true, ['photo']);
+                permissionGranted = status === 'granted';
             } catch (permError) {
                 console.warn('MediaLibrary permission request failed, attempting direct save:', permError);
                 // On Android 10+ (API 29+), write-only media saving does not require runtime permissions.
-                permissionGranted = (Platform.OS === 'android');
+                permissionGranted = Platform.OS === 'android';
             }
 
             if (!permissionGranted) {
@@ -172,12 +192,21 @@ export default function ParentHomeworkScreen({ navigation }: any) {
 
             const ext = fullScreenImage.split('.').pop()?.split('?')[0] || 'jpg';
             const localUri = `${FileSystem.documentDirectory}homework_${Date.now()}.${ext}`;
-            
+
             const { uri } = await FileSystem.downloadAsync(fullScreenImage, localUri);
-            
-            const asset = await MediaLibrary.createAssetAsync(uri);
-            await MediaLibrary.createAlbumAsync('GKVS Homework', asset, false);
-            
+
+            const asset = await Asset.create(uri);
+            try {
+                const existingAlbum = await Album.get('GKVS Homework');
+                if (existingAlbum) {
+                    await existingAlbum.add(asset);
+                } else {
+                    await Album.create('GKVS Homework', [asset], false);
+                }
+            } catch {
+                // Asset is already saved in the gallery even if album creation needs extra read access
+            }
+
             Alert.alert('Success', 'Homework image saved to your gallery successfully!');
         } catch (error: any) {
             console.error('Failed to download image:', error);
