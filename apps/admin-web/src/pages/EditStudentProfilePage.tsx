@@ -100,8 +100,8 @@ export function EditStudentProfilePage() {
 
             if (updateError) throw updateError;
 
-            // Redirect back to profile
-            navigate(`/students/${id}`);
+            // Redirect back to profile replacing edit entry in history
+            navigate(`/students/${id}`, { replace: true });
 
         } catch (err: any) {
             console.error('Error updating student:', err);

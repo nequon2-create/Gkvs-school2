@@ -155,7 +155,7 @@ export function TeacherProfilePage() {
             <div style={{ padding: '80px 20px', textAlign: 'center' }}>
                 <h2>Teacher Not Found</h2>
                 <button
-                    onClick={() => navigate(-1)}
+                    onClick={() => navigate('/teachers')}
                     style={{
                         marginTop: '16px',
                         padding: '10px 20px',
@@ -192,7 +192,7 @@ export function TeacherProfilePage() {
                 }}
             >
                 <button
-                    onClick={() => navigate(-1)}
+                    onClick={() => navigate('/teachers')}
                     style={{
                         width: '44px',
                         height: '44px',

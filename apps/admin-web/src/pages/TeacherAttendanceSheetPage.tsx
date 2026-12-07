@@ -97,9 +97,9 @@ export function TeacherAttendanceSheetPage() {
     }));
 
     return (
-        <div style={{ padding: '32px' }}>
+        <div style={{ padding: '32px' }} className="att-sheet-page">
             {/* Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+            <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
                 <div>
                     <BackButton to="/attendance/teachers" />
                     <h1 style={{ fontSize: '32px', fontWeight: '700', color: '#1D1D1F', margin: '8px 0 4px 0' }}>
@@ -140,7 +140,7 @@ export function TeacherAttendanceSheetPage() {
             </div>
 
             {/* Legend */}
-            <div style={{ display: 'flex', gap: '16px', marginBottom: '16px', fontSize: '13px' }}>
+            <div className="no-print" style={{ display: 'flex', gap: '16px', marginBottom: '16px', fontSize: '13px' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ width: '14px', height: '14px', borderRadius: '4px', background: '#34C759', display: 'inline-block' }} /> P = Present
                 </span>
@@ -160,8 +160,16 @@ export function TeacherAttendanceSheetPage() {
                     <h3 style={{ fontSize: '20px', fontWeight: '600', color: '#1D1D1F' }}>No teachers found</h3>
                 </div>
             ) : (
-                <div style={{ overflowX: 'auto' }}>
-                    <table style={{
+                <div className="teacher-sheet-print-wrap" style={{ overflowX: 'auto' }}>
+                    <div className="print-only-header" style={{ display: 'none' }}>
+                        <h2 style={{ margin: '0 0 2px 0', fontSize: '15px', fontWeight: 800 }}>
+                            Grameen Krida Vasati Shale Sharan Sirasagi — Teacher Attendance Sheet
+                        </h2>
+                        <p style={{ margin: '0 0 8px 0', fontSize: '11px', color: '#4B5563' }}>
+                            {new Date(selectedYear, selectedMonth - 1, 1).toLocaleString('default', { month: 'long' })} {selectedYear} • P = Present, A = Absent
+                        </p>
+                    </div>
+                    <table className="print-table att-print-table" style={{
                         width: '100%', borderCollapse: 'collapse', fontSize: '12px',
                         background: '#fff', borderRadius: '16px', overflow: 'hidden',
                         boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
@@ -235,9 +243,58 @@ export function TeacherAttendanceSheetPage() {
 
             <style>{`
                 @media print {
-                    body * { visibility: hidden; }
-                    .print-table, .print-table * { visibility: visible; }
-                    @page { size: A4 landscape; margin: 10mm; }
+                    @page { size: A4 landscape; margin: 7mm; }
+                    body {
+                        background: #ffffff !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        -webkit-print-color-adjust: exact !important;
+                        print-color-adjust: exact !important;
+                    }
+                    .no-print, .sidebar, .mobile-glass-topbar, .sidebar-scrim { display: none !important; }
+                    .att-sheet-page { padding: 0 !important; margin: 0 !important; }
+                    .print-only-header { display: block !important; }
+                    .teacher-sheet-print-wrap {
+                        overflow: visible !important;
+                        width: 100% !important;
+                        position: static !important;
+                    }
+                    .att-print-table {
+                        width: 100% !important;
+                        table-layout: fixed !important;
+                        border-radius: 0 !important;
+                        box-shadow: none !important;
+                        overflow: visible !important;
+                        font-size: 8.5px !important;
+                    }
+                    .att-print-table thead { display: table-header-group; }
+                    .att-print-table tr { break-inside: avoid; page-break-inside: avoid; }
+                    .att-print-table th,
+                    .att-print-table td {
+                        position: static !important;
+                        left: auto !important;
+                        min-width: 0 !important;
+                        padding: 3px 1.5px !important;
+                        font-size: 8.5px !important;
+                        border: 1px solid #E5E7EB !important;
+                        white-space: nowrap !important;
+                    }
+                    .att-print-table th:nth-child(1),
+                    .att-print-table td:nth-child(1) { width: 56px !important; overflow: hidden; text-overflow: ellipsis; padding: 3px 4px !important; }
+                    .att-print-table th:nth-child(2),
+                    .att-print-table td:nth-child(2) { width: 116px !important; overflow: hidden; text-overflow: ellipsis; padding: 3px 4px !important; }
+                    .att-print-table th:nth-last-child(1),
+                    .att-print-table td:nth-last-child(1),
+                    .att-print-table th:nth-last-child(2),
+                    .att-print-table td:nth-last-child(2),
+                    .att-print-table th:nth-last-child(3),
+                    .att-print-table td:nth-last-child(3) { width: 28px !important; font-size: 8.5px !important; }
+                    .att-print-table td span {
+                        width: 14px !important;
+                        height: 14px !important;
+                        font-size: 7.5px !important;
+                        border-radius: 3px !important;
+                    }
                 }
             `}</style>
         </div>

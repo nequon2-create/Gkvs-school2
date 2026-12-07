@@ -368,7 +368,7 @@ export function StudentProfilePage() {
             <div style={{ padding: '80px 20px', textAlign: 'center' }}>
                 <h2>Student Not Found</h2>
                 <button
-                    onClick={() => navigate(-1)}
+                    onClick={() => navigate('/students')}
                     style={{
                         marginTop: '16px',
                         padding: '10px 20px',
@@ -407,7 +407,7 @@ export function StudentProfilePage() {
                 }}
             >
                 <button
-                    onClick={() => navigate(-1)}
+                    onClick={() => navigate('/students')}
                     style={{
                         width: '44px',
                         height: '44px',

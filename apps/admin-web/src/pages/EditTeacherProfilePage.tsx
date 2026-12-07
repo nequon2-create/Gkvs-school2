@@ -85,7 +85,7 @@ export function EditTeacherProfilePage() {
 
             if (updateError) throw updateError;
 
-            navigate(`/teachers/${id}`);
+            navigate(`/teachers/${id}`, { replace: true });
 
         } catch (err: any) {
             console.error('Error updating teacher:', err);
