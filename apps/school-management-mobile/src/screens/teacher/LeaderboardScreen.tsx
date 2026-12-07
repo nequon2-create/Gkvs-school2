@@ -34,7 +34,20 @@ interface SchoolClass {
     id: string;
     class_name: string;
     section: string | null;
+    numeric_value?: number | null;
 }
+
+const getClassSortOrder = (cls: SchoolClass): number => {
+    if (typeof cls.numeric_value === 'number' && !isNaN(cls.numeric_value)) {
+        return cls.numeric_value;
+    }
+    const raw = (cls.class_name || '').trim().toUpperCase();
+    if (raw.includes('NURSERY')) return -3;
+    if (raw.includes('LKG')) return -2;
+    if (raw.includes('UKG')) return -1;
+    const match = raw.match(/\d+/);
+    return match ? parseInt(match[0], 10) : 999;
+};
 
 interface Exam {
     id: string;
@@ -138,17 +151,25 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
             const yearId = currentYear?.id || null;
             setActiveYearId(yearId);
 
-            // Fetch classes for this year
+            // Fetch classes for this year in canonical progression order
             let query = supabase
                 .from('classes')
-                .select('*');
+                .select('*')
+                .eq('is_active', true);
 
             if (yearId) {
                 query = query.eq('academic_year_id', yearId);
             }
 
-            const { data } = await query.order('class_name', { ascending: true });
-            setClasses(data ?? []);
+            const { data } = await query
+                .order('numeric_value', { ascending: true })
+                .order('class_name', { ascending: true });
+            const sortedClasses = [...(data ?? [])].sort((a, b) => {
+                const orderDiff = getClassSortOrder(a) - getClassSortOrder(b);
+                if (orderDiff !== 0) return orderDiff;
+                return (a.class_name || '').localeCompare(b.class_name || '');
+            });
+            setClasses(sortedClasses);
         } catch (e) {
             console.error('Error fetching classes:', e);
         } finally {
@@ -459,26 +480,57 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
             ) : !selectedClass ? (
                 <ScrollView
                     contentContainerStyle={styles.classesScrollContent}
-                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00F2FE" />}
+                    showsVerticalScrollIndicator={false}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0A84FF" />}
                 >
-                    <Text style={styles.classesTitle}>SELECT CLASS ZONE</Text>
+                    <View style={styles.classesHeaderBlock}>
+                        <Text style={styles.classesTitle}>CLASS ARENAS</Text>
+                        <Text style={styles.classesSubtitle}>Choose a class in progression order to view top performers</Text>
+                    </View>
                     <View style={styles.classGrid}>
-                        {classes.map((cls) => (
-                            <TouchableOpacity
-                                key={cls.id}
-                                style={styles.classCard}
-                                onPress={() => handleClassSelect(cls)}
-                            >
-                                <LinearGradient
-                                    colors={['rgba(35, 30, 70, 0.8)', 'rgba(20, 15, 45, 0.8)']}
-                                    style={styles.classGradient}
+                        {classes.map((cls, index) => {
+                            const accentPalette = [
+                                { tint: '#0A84FF', bg: 'rgba(10, 132, 255, 0.16)', border: 'rgba(10, 132, 255, 0.32)' },
+                                { tint: '#30D158', bg: 'rgba(48, 209, 88, 0.16)', border: 'rgba(48, 209, 88, 0.32)' },
+                                { tint: '#FF9F0A', bg: 'rgba(255, 159, 10, 0.16)', border: 'rgba(255, 159, 10, 0.32)' },
+                                { tint: '#BF5AF2', bg: 'rgba(191, 90, 242, 0.16)', border: 'rgba(191, 90, 242, 0.32)' },
+                            ];
+                            const accent = accentPalette[index % accentPalette.length];
+                            return (
+                                <Pressable
+                                    key={cls.id}
+                                    onPress={() => {
+                                        if (Platform.OS !== 'web') {
+                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                        }
+                                        handleClassSelect(cls);
+                                    }}
+                                    style={({ pressed }) => [
+                                        styles.classCard,
+                                        pressed && { transform: [{ scale: 0.965 }], opacity: 0.92 },
+                                    ]}
                                 >
-                                    <Ionicons name="ribbon-outline" size={32} color="#00F2FE" style={styles.classIcon} />
-                                    <Text style={styles.classCardTitle}>{cls.class_name}</Text>
-                                    <Text style={styles.classCardSec}>Section {cls.section || 'A'}</Text>
-                                </LinearGradient>
-                            </TouchableOpacity>
-                        ))}
+                                    <View style={styles.classCardSurface}>
+                                        <View style={styles.classCardTopRow}>
+                                            <View style={[styles.classBadgeIcon, { backgroundColor: accent.bg, borderColor: accent.border }]}>
+                                                <Ionicons name="trophy-outline" size={18} color={accent.tint} />
+                                            </View>
+                                            <View style={styles.classChevronCircle}>
+                                                <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.65)" />
+                                            </View>
+                                        </View>
+                                        <View style={styles.classCardBody}>
+                                            <Text style={styles.classCardTitle} numberOfLines={1}>
+                                                {cls.class_name}
+                                            </Text>
+                                            <Text style={styles.classCardSec} numberOfLines={1}>
+                                                {cls.section ? `Section ${cls.section}` : 'View Leaderboard'}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                </Pressable>
+                            );
+                        })}
                     </View>
                 </ScrollView>
             ) : (
@@ -774,14 +826,45 @@ const styles = StyleSheet.create({
     headerTitle: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', marginTop: 4, letterSpacing: 1 },
     centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     loadingText: { color: '#FF6A00', fontSize: 13, marginTop: 15, letterSpacing: 2, fontWeight: '600' },
-    classesScrollContent: { padding: 20, paddingBottom: 100 },
-    classesTitle: { color: '#FF6A00', fontSize: 12, fontWeight: '800', letterSpacing: 2, marginBottom: 20, textAlign: 'center' },
-    classGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-    classCard: { width: '48%', height: 140, marginBottom: 15, borderRadius: 16, overflow: 'hidden' },
-    classGradient: { flex: 1, padding: 15, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255, 106, 0, 0.15)', borderRadius: 16 },
-    classIcon: { marginBottom: 8 },
-    classCardTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
-    classCardSec: { color: 'rgba(255,255,255,0.4)', fontSize: 12, marginTop: 2 },
+    classesScrollContent: { padding: 18, paddingBottom: 110 },
+    classesHeaderBlock: { marginBottom: 18, paddingHorizontal: 2 },
+    classesTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
+    classesSubtitle: { color: 'rgba(255,255,255,0.58)', fontSize: 13, marginTop: 4, letterSpacing: -0.1 },
+    classGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+    classCard: { width: '48.2%', borderRadius: 20, overflow: 'hidden' },
+    classCardSurface: {
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.14)',
+        borderRadius: 20,
+        padding: 16,
+        minHeight: 128,
+        justifyContent: 'space-between',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.24,
+        shadowRadius: 16,
+    },
+    classCardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    classBadgeIcon: {
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    classChevronCircle: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    classCardBody: { marginTop: 18 },
+    classCardTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
+    classCardSec: { color: 'rgba(255,255,255,0.62)', fontSize: 12.5, fontWeight: '500', marginTop: 3 },
     scrollContent: { paddingBottom: 100, paddingHorizontal: 15 },
     activeExamTagContainer: {
         flexDirection: 'row',

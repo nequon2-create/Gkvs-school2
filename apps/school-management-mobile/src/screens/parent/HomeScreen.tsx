@@ -809,14 +809,22 @@ export default function ParentHomeScreen() {
                     <TouchableOpacity
                         style={styles.gridCard}
                         activeOpacity={0.8}
-                        onPress={() => setShowMarksCard(true)}
+                        onPress={() => {
+                            setInitialMarksMode('exam');
+                            setSelectedHistoryExamId(null);
+                            setShowMarksCard(true);
+                        }}
                     >
                         <LinearGradient colors={['rgba(168, 85, 247, 0.15)', 'rgba(0,0,0,0)']} style={styles.gridCardGradient}>
                             <View style={[styles.iconCircle, { borderColor: 'rgba(168, 85, 247, 0.4)' }]}>
                                 <Ionicons name="bar-chart" size={24} color="#C084FC" />
                             </View>
                             <Text style={styles.gridTitle}>Exam Marks</Text>
-                            <Text style={styles.gridSubtitle}>Performance</Text>
+                            <Text style={styles.gridSubtitle}>
+                                {marksHistory.length > 0
+                                    ? `${marksHistory.length + (cceBadges.annualGrade ? 1 : 0)} Marks Card${marksHistory.length + (cceBadges.annualGrade ? 1 : 0) === 1 ? '' : 's'}`
+                                    : 'Performance'}
+                            </Text>
                         </LinearGradient>
                     </TouchableOpacity>
 
@@ -863,175 +871,6 @@ export default function ParentHomeScreen() {
                             <Text style={styles.gridSubtitle}>{events.length} upcoming</Text>
                         </LinearGradient>
                     </TouchableOpacity>
-                </View>
-
-                {/* Marks Card History Section */}
-                <View style={{ marginTop: 24, marginBottom: 12 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                            <Ionicons name="document-text" size={20} color="#C084FC" />
-                            <Text style={styles.sectionHeaderTitle}>Marks Card History</Text>
-                        </View>
-                        {currentAcademicYearName ? (
-                            <View style={{
-                                backgroundColor: 'rgba(168, 85, 247, 0.15)',
-                                paddingHorizontal: 10,
-                                paddingVertical: 4,
-                                borderRadius: 12,
-                                borderWidth: 1,
-                                borderColor: 'rgba(168, 85, 247, 0.3)'
-                            }}>
-                                <Text style={{ color: '#C084FC', fontSize: 12, fontWeight: '700' }}>
-                                    {currentAcademicYearName}
-                                </Text>
-                            </View>
-                        ) : null}
-                    </View>
-
-                    {marksHistory.length === 0 ? (
-                        <View style={[styles.emptyCard, { paddingVertical: 24 }]}>
-                            <Ionicons name="ribbon-outline" size={32} color="rgba(255, 255, 255, 0.25)" />
-                            <Text style={[styles.emptyText, { marginTop: 8 }]}>
-                                {currentAcademicYearName
-                                    ? `No marks cards published yet for ${currentAcademicYearName}`
-                                    : 'No marks cards history found'}
-                            </Text>
-                            <Text style={{ fontSize: 12, color: 'rgba(255, 255, 255, 0.4)', marginTop: 4, textAlign: 'center' }}>
-                                Newly published marks cards for this academic year will automatically save and appear here.
-                            </Text>
-                        </View>
-                    ) : (
-                        <View style={{ gap: 12 }}>
-                            {marksHistory.map((item) => {
-                                const gradeColor = item.grade === 'A+' || item.grade === 'A'
-                                    ? '#34D399'
-                                    : item.grade === 'B+' || item.grade === 'B'
-                                    ? '#60A5FA'
-                                    : '#FBBF24';
-
-                                return (
-                                    <TouchableOpacity
-                                        key={item.examId}
-                                        activeOpacity={0.85}
-                                        onPress={() => {
-                                            setInitialMarksMode('exam');
-                                            setSelectedHistoryExamId(item.examId);
-                                            setShowMarksCard(true);
-                                        }}
-                                        style={{
-                                            backgroundColor: '#1E293B',
-                                            borderRadius: 16,
-                                            padding: 16,
-                                            borderWidth: 1,
-                                            borderColor: 'rgba(255, 255, 255, 0.08)',
-                                            shadowColor: '#000',
-                                            shadowOffset: { width: 0, height: 4 },
-                                            shadowOpacity: 0.2,
-                                            shadowRadius: 8,
-                                            elevation: 3,
-                                        }}
-                                    >
-                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <View style={{ flex: 1, paddingRight: 10 }}>
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                                                    <Text style={{ color: '#F8FAFC', fontSize: 16, fontWeight: '700' }}>
-                                                        {item.examName}
-                                                    </Text>
-                                                    <View style={{
-                                                        backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                                                        paddingHorizontal: 8,
-                                                        paddingVertical: 2,
-                                                        borderRadius: 8,
-                                                    }}>
-                                                        <Text style={{ color: '#CBD5E1', fontSize: 11, fontWeight: '600' }}>
-                                                            {item.examType}
-                                                        </Text>
-                                                    </View>
-                                                </View>
-                                                <Text style={{ color: '#94A3B8', fontSize: 13 }}>
-                                                    {item.yearName ? `${item.yearName} • ` : ''}{item.examDate ? new Date(item.examDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Academic Year'} • {item.subjectCount} Subjects
-                                                </Text>
-                                            </View>
-
-                                            <View style={{ alignItems: 'flex-end' }}>
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                                    <Text style={{ color: gradeColor, fontSize: 22, fontWeight: '800' }}>
-                                                        {item.percentage}%
-                                                    </Text>
-                                                    <View style={{
-                                                        backgroundColor: `${gradeColor}20`,
-                                                        paddingHorizontal: 6,
-                                                        paddingVertical: 2,
-                                                        borderRadius: 6,
-                                                        borderWidth: 1,
-                                                        borderColor: `${gradeColor}40`
-                                                    }}>
-                                                        <Text style={{ color: gradeColor, fontSize: 12, fontWeight: '800' }}>
-                                                            {item.grade} ({item.gradePoint})
-                                                        </Text>
-                                                    </View>
-                                                </View>
-                                                <Text style={{ color: '#64748B', fontSize: 11, marginTop: 2 }}>
-                                                    {item.totalObtained} / {item.totalMax} pts
-                                                </Text>
-                                            </View>
-                                        </View>
-
-                                        <View style={{
-                                            marginTop: 12,
-                                            paddingTop: 10,
-                                            borderTopWidth: 1,
-                                            borderTopColor: 'rgba(255, 255, 255, 0.06)',
-                                            flexDirection: 'row',
-                                            justifyContent: 'space-between',
-                                            alignItems: 'center'
-                                        }}>
-                                            <Text style={{ color: '#C084FC', fontSize: 13, fontWeight: '600' }}>
-                                                View Marks Card Report
-                                            </Text>
-                                            <Ionicons name="chevron-forward" size={16} color="#C084FC" />
-                                        </View>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                            {cceBadges.annualGrade && (
-                                <TouchableOpacity
-                                    activeOpacity={0.85}
-                                    onPress={() => {
-                                        setInitialMarksMode('annual');
-                                        setSelectedHistoryExamId(null);
-                                        setShowMarksCard(true);
-                                    }}
-                                    style={{
-                                        backgroundColor: 'rgba(16, 185, 129, 0.14)',
-                                        borderRadius: 16,
-                                        padding: 16,
-                                        borderWidth: 1,
-                                        borderColor: 'rgba(16, 185, 129, 0.35)',
-                                    }}
-                                >
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <View style={{ flex: 1, paddingRight: 10 }}>
-                                            <Text style={{ color: '#ECFDF5', fontSize: 16, fontWeight: '800' }}>
-                                                Annual Marks Card
-                                            </Text>
-                                            <Text style={{ color: '#6EE7B7', fontSize: 13, marginTop: 4 }}>
-                                                Total Final Marks: {cceBadges.annualTotal} / {cceBadges.annualMax}
-                                            </Text>
-                                        </View>
-                                        <View style={{ alignItems: 'flex-end' }}>
-                                            <Text style={{ color: '#34D399', fontSize: 22, fontWeight: '800' }}>
-                                                {cceBadges.annualPct}%
-                                            </Text>
-                                            <Text style={{ color: '#6EE7B7', fontSize: 12, fontWeight: '800', marginTop: 2 }}>
-                                                Grade {cceBadges.annualGrade}
-                                            </Text>
-                                        </View>
-                                    </View>
-                                </TouchableOpacity>
-                            )}
-                        </View>
-                    )}
                 </View>
 
                 {/* Teachers Section */}
