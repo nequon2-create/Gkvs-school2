@@ -84,18 +84,13 @@ export function CreateExamModal({ onClose, onSuccess }: CreateExamModalProps) {
         const { data: subjectsData } = await supabase
             .from('subjects')
             .select('id, subject_name, class_id')
-            .or(`class_id.eq.${classId},class_id.is.null`)
+            .eq('class_id', classId)
             .order('subject_name');
 
         if (subjectsData) {
-            const sorted = [...subjectsData].sort((a: any, b: any) => {
-                if (a.class_id && !b.class_id) return -1;
-                if (!a.class_id && b.class_id) return 1;
-                return 0;
-            });
             const unique: any[] = [];
-            const seen = new Set();
-            for (const item of sorted) {
+            const seen = new Set<string>();
+            for (const item of subjectsData) {
                 const nameKey = item.subject_name.trim().toLowerCase();
                 if (!seen.has(nameKey)) {
                     seen.add(nameKey);

@@ -71,11 +71,11 @@ export function EditExamModal({ examId, onClose, onSuccess }: EditExamModalProps
                 .select('id, subject_id, exam_date, exam_time, subjects(subject_name)')
                 .eq('exam_timetable_id', examId);
 
-            // Fetch all subjects for this class
+            // Fetch subjects created strictly for this class
             const { data: subjectsData } = await supabase
                 .from('subjects')
                 .select('id, subject_name, class_id')
-                .or(`class_id.eq.${examData.class_id},class_id.is.null`)
+                .eq('class_id', examData.class_id)
                 .order('subject_name');
 
             const schedMap = new Map<string, any>();

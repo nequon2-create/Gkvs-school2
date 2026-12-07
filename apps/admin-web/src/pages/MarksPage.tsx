@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { usePhotoLightbox } from '../context/PhotoLightboxContext';
 import { UploadMarksModal } from '../components/marks/UploadMarksModal';
 import { MarksCard } from '../components/marks/MarksCard';
-import { getKarnatakaGradeInfo, getKarnatakaPercentage } from '../utils/karnatakaBoard';
+import { compareKarnatakaExams, getKarnatakaGradeInfo, getKarnatakaPercentage, normalizeExamSlot } from '../utils/karnatakaBoard';
 
 const CLASS_COLORS = [
     'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -232,21 +232,13 @@ export function MarksPage() {
         const { data } = await supabase
             .from('subjects')
             .select('id, subject_name, subject_code, class_id')
-            .or(`class_id.eq.${classId},class_id.is.null`)
+            .eq('class_id', classId)
             .order('subject_name');
         
         if (data) {
-            // Sort to prioritize class-specific subjects over global fallbacks
-            const sorted = [...data].sort((a: any, b: any) => {
-                if (a.class_id && !b.class_id) return -1;
-                if (!a.class_id && b.class_id) return 1;
-                return 0;
-            });
-
-            // Deduplicate by name
             const unique: any[] = [];
-            const seen = new Set();
-            for (const item of sorted) {
+            const seen = new Set<string>();
+            for (const item of data) {
                 const nameKey = item.subject_name.trim().toLowerCase();
                 if (!seen.has(nameKey)) {
                     seen.add(nameKey);
@@ -263,10 +255,11 @@ export function MarksPage() {
     const fetchWorkspaceExams = async (classId: string, yearId: string) => {
         const { data } = await supabase
             .from('exams')
-            .select('id, exam_name, exam_type, is_published')
+            .select('id, exam_name, exam_type, exam_date, is_published')
             .eq('class_id', classId)
             .eq('academic_year_id', yearId);
-        setWorkspaceExams(data || []);
+        const sorted = [...(data || [])].sort(compareKarnatakaExams);
+        setWorkspaceExams(sorted);
     };
 
     const fetchWorkspaceStudents = async (classId: string, yearId: string) => {
@@ -368,7 +361,13 @@ export function MarksPage() {
         }
 
         let resolvedExamId = '';
-        const existing = workspaceExams.find(e => e.id === examName || e.exam_name === examName);
+        const targetSlot = normalizeExamSlot(examName);
+        const existing = workspaceExams.find(
+            (e) =>
+                e.id === examName ||
+                e.exam_name.trim().toLowerCase() === examName.trim().toLowerCase() ||
+                (targetSlot && normalizeExamSlot(e.exam_name, e.exam_type) === targetSlot)
+        );
         if (existing) {
             resolvedExamId = existing.id;
         }
@@ -518,7 +517,13 @@ export function MarksPage() {
 
         try {
             let examId = '';
-            const existingExam = workspaceExams.find(e => e.id === workspaceExam || e.exam_name === finalExamName);
+            const targetSlot = normalizeExamSlot(finalExamName);
+            const existingExam = workspaceExams.find(
+                (e) =>
+                    e.id === workspaceExam ||
+                    e.exam_name.trim().toLowerCase() === finalExamName.trim().toLowerCase() ||
+                    (targetSlot && normalizeExamSlot(e.exam_name, e.exam_type) === targetSlot)
+            );
 
             if (existingExam) {
                 examId = existingExam.id;
@@ -765,24 +770,31 @@ export function MarksPage() {
                                     }}
                                 >
                                     <option value="">Select Exam</option>
-                                    {workspaceExams.map((ex) => (
-                                        <option key={ex.id} value={ex.id}>
-                                            {ex.exam_name} ({ex.is_published ? 'Published' : 'Draft'})
-                                        </option>
-                                    ))}
-                                    {['FA1', 'FA2', 'SA1', 'FA3', 'FA4', 'SA2'].map((name) => {
-                                        const exists = workspaceExams.some(
-                                            (e) =>
-                                                e.exam_name.trim().toUpperCase() === name ||
-                                                (e.exam_type && e.exam_type.trim().toUpperCase() === name)
+                                    {(['FA1', 'FA2', 'SA1', 'FA3', 'FA4', 'SA2'] as const).map((slotName) => {
+                                        const existing = workspaceExams.find(
+                                            (e) => normalizeExamSlot(e.exam_name, e.exam_type) === slotName
                                         );
-                                        if (exists) return null;
+                                        if (existing) {
+                                            return (
+                                                <option key={slotName} value={existing.id}>
+                                                    {slotName} ({existing.is_published ? 'Published' : 'Draft'})
+                                                </option>
+                                            );
+                                        }
                                         return (
-                                            <option key={name} value={name}>
-                                                {name}
+                                            <option key={slotName} value={slotName}>
+                                                {slotName}
                                             </option>
                                         );
                                     })}
+                                    {workspaceExams
+                                        .filter((e) => !normalizeExamSlot(e.exam_name, e.exam_type))
+                                        .sort(compareKarnatakaExams)
+                                        .map((ex) => (
+                                            <option key={ex.id} value={ex.id}>
+                                                {ex.exam_name} ({ex.is_published ? 'Published' : 'Draft'})
+                                            </option>
+                                        ))}
                                     <option value="CUSTOM">+ Create Custom Exam...</option>
                                 </select>
                             ) : (
@@ -1537,17 +1549,11 @@ export function MarksPage() {
                             }}
                         >
                             <option value="">All Exams (Year Average)</option>
-                            <option value="F1">F1</option>
-                            <option value="F2">F2</option>
-                            <option value="F3">F3</option>
-                            <option value="F4">F4</option>
-                            <option value="S1">S1</option>
-                            <option value="S2">S2</option>
                             <option value="FA1">FA1</option>
                             <option value="FA2">FA2</option>
+                            <option value="SA1">SA1</option>
                             <option value="FA3">FA3</option>
                             <option value="FA4">FA4</option>
-                            <option value="SA1">SA1</option>
                             <option value="SA2">SA2</option>
                         </select>
                     </div>

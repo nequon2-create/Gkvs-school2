@@ -110,18 +110,13 @@ export function HomeworkPage() {
         const { data } = await supabase
             .from('subjects')
             .select('id, subject_name, class_id')
-            .or(`class_id.eq.${classId},class_id.is.null`)
+            .eq('class_id', classId)
             .order('subject_name');
 
         if (data) {
-            const sorted = [...data].sort((a: any, b: any) => {
-                if (a.class_id && !b.class_id) return -1;
-                if (!a.class_id && b.class_id) return 1;
-                return 0;
-            });
             const unique: Subject[] = [];
-            const seen = new Set();
-            for (const item of sorted) {
+            const seen = new Set<string>();
+            for (const item of data) {
                 const nameKey = item.subject_name.trim().toLowerCase();
                 if (!seen.has(nameKey)) {
                     seen.add(nameKey);
@@ -129,6 +124,8 @@ export function HomeworkPage() {
                 }
             }
             setSubjects(unique);
+        } else {
+            setSubjects([]);
         }
     };
 

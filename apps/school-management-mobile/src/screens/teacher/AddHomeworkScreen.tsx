@@ -43,11 +43,47 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
     useEffect(() => {
         if (selectedClassId) {
             fetchClassStudents(selectedClassId);
+            fetchClassSubjects(selectedClassId);
         } else {
             setClassStudents([]);
             setSelectedStudentIds([]);
+            setAllSubjects([]);
+            setSubjects([]);
+            setSelectedSubject('');
         }
     }, [selectedClassId]);
+
+    const fetchClassSubjects = async (classId: string) => {
+        try {
+            const { data: subjs, error } = await supabase
+                .from('subjects')
+                .select('id, subject_name')
+                .eq('class_id', classId)
+                .order('subject_name', { ascending: true });
+
+            if (error) throw error;
+            const list = subjs ?? [];
+            const seen = new Set<string>();
+            const uniqueNames: string[] = [];
+            list.forEach((s) => {
+                const name = s.subject_name.trim();
+                const key = name.toLowerCase();
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    uniqueNames.push(name);
+                }
+            });
+
+            setAllSubjects(list);
+            setSubjects(uniqueNames);
+            setSelectedSubject((prev) => (prev && uniqueNames.includes(prev) ? prev : uniqueNames[0] || ''));
+        } catch (err) {
+            console.error('Error fetching class subjects:', err);
+            setAllSubjects([]);
+            setSubjects([]);
+            setSelectedSubject('');
+        }
+    };
 
     const fetchClassStudents = async (classId: string) => {
         setFetchingStudents(true);
@@ -70,13 +106,6 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
 
     useEffect(() => {
         fetchData();
-        // Set subjects from teacher profile
-        if (user?.role === 'teacher' && user.subjects) {
-            setSubjects(user.subjects);
-            if (user.subjects.length > 0) {
-                setSelectedSubject(user.subjects[0]);
-            }
-        }
     }, [user]);
 
     const fetchData = async () => {
@@ -87,9 +116,6 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
             .order('numeric_value', { ascending: true });
 
         setClasses(data ?? []);
-
-        const { data: subjs } = await supabase.from('subjects').select('id, subject_name');
-        setAllSubjects(subjs ?? []);
 
         if (editId) {
             const { data: hwData } = await supabase.from('homework').select('*').eq('id', editId).single();

@@ -18,7 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
 import { formatLocalDate } from '../../utils/dateUtils';
-import { getKarnatakaGradeInfo, getKarnatakaPercentage } from '../../utils/karnatakaBoard';
+import { compareKarnatakaExams, getKarnatakaGradeInfo, getKarnatakaPercentage, normalizeExamSlot } from '../../utils/karnatakaBoard';
 
 interface SchoolClass {
     id: string;
@@ -185,7 +185,8 @@ export default function TeacherMarksScreen() {
                 .order('exam_date', { ascending: false });
 
             if (error) throw error;
-            setExistingExams(data || []);
+            const sorted = [...(data || [])].sort(compareKarnatakaExams);
+            setExistingExams(sorted);
         } catch (err) {
             console.error('Error fetching exams:', err);
         }
@@ -196,16 +197,14 @@ export default function TeacherMarksScreen() {
             const { data, error } = await supabase
                 .from('subjects')
                 .select('id, subject_name, subject_code, class_id')
-                .or(`class_id.eq.${classId},class_id.is.null`)
+                .eq('class_id', classId)
                 .order('subject_name');
 
             if (error) throw error;
-            // Deduplicate by subject name, preferring class-specific entries over global (class_id: null)
             const byName = new Map<string, Subject>();
             (data || []).forEach(sub => {
                 const key = sub.subject_name.trim().toLowerCase();
-                const existing = byName.get(key);
-                if (!existing || (sub.class_id === classId && existing.class_id !== classId)) {
+                if (!byName.has(key)) {
                     byName.set(key, sub);
                 }
             });
@@ -288,10 +287,14 @@ export default function TeacherMarksScreen() {
 
             setStudents(studentsData);
 
-            // 2. Check if an exam with this name already exists for this class
-            const existing = existingExams.find(
-                e => e.exam_name.toLowerCase() === examTitle.toLowerCase() || e.exam_type?.toLowerCase() === examTitle.toLowerCase()
-            );
+            // 2. Check if an exam with this name or canonical slot already exists for this class
+            const targetSlot = normalizeExamSlot(examTitle);
+            const existing = existingExams.find((e) => {
+                if (targetSlot) {
+                    return normalizeExamSlot(e.exam_name, e.exam_type) === targetSlot;
+                }
+                return e.exam_name.trim().toLowerCase() === examTitle.trim().toLowerCase();
+            });
 
             let currentExamId = existing?.id || null;
             setSelectedExamId(currentExamId);
@@ -655,6 +658,22 @@ export default function TeacherMarksScreen() {
                                     </TouchableOpacity>
                                 );
                             })}
+                            {existingExams
+                                .filter((ex) => !normalizeExamSlot(ex.exam_name, ex.exam_type))
+                                .map((ex) => {
+                                    const isSelected = selectedExamType === ex.exam_name;
+                                    return (
+                                        <TouchableOpacity
+                                            key={ex.id}
+                                            style={[styles.chip, isSelected && styles.chipActive]}
+                                            onPress={() => setSelectedExamType(ex.exam_name)}
+                                        >
+                                            <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>
+                                                {ex.exam_name}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
                         </ScrollView>
                     ) : (
                         <TextInput

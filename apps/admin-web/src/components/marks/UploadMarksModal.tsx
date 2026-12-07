@@ -2,16 +2,11 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import * as XLSX from 'xlsx';
 
-const SUBJECTS = [
-    { code: 'KAN-01', name: 'Kannada' },
-    { code: 'HIN-01', name: 'Hindi' },
-    { code: 'ENG-01', name: 'English' },
-    { code: 'MAT-01', name: 'Math' },
-    { code: 'EVS-01', name: 'Environment Study' },
-    { code: 'SOC-01', name: 'Social Science' },
-    { code: 'SCI-01', name: 'Science' },
-    { code: 'PED-01', name: 'Physical Education' },
-];
+interface ClassSubjectItem {
+    id: string;
+    subject_name: string;
+    subject_code: string;
+}
 
 interface UploadMarksModalProps {
     onClose: () => void;
@@ -22,6 +17,7 @@ export function UploadMarksModal({ onClose, onSuccess }: UploadMarksModalProps) 
     const [selectedYear, setSelectedYear] = useState('');
     const [selectedClass, setSelectedClass] = useState('');
     const [selectedExam, setSelectedExam] = useState('');
+    const [classSubjects, setClassSubjects] = useState<ClassSubjectItem[]>([]);
     const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
     const [maxMarksMap, setMaxMarksMap] = useState<Record<string, number>>({});
     const [file, setFile] = useState<File | null>(null);
@@ -33,6 +29,27 @@ export function UploadMarksModal({ onClose, onSuccess }: UploadMarksModalProps) 
         fetchClasses();
         fetchAcademicYears();
     }, []);
+
+    useEffect(() => {
+        if (!selectedClass) {
+            setClassSubjects([]);
+            setSelectedSubjects([]);
+            setMaxMarksMap({});
+            return;
+        }
+        const loadSubjectsForClass = async () => {
+            const { data } = await supabase
+                .from('subjects')
+                .select('id, subject_name, subject_code')
+                .eq('class_id', selectedClass)
+                .order('subject_name');
+            const list = (data as ClassSubjectItem[]) || [];
+            setClassSubjects(list);
+            setSelectedSubjects([]);
+            setMaxMarksMap({});
+        };
+        void loadSubjectsForClass();
+    }, [selectedClass]);
 
     const fetchClasses = async () => {
         const { data } = await supabase
@@ -145,48 +162,8 @@ export function UploadMarksModal({ onClose, onSuccess }: UploadMarksModalProps) 
                 console.error('Error removing old marks before upload:', deleteError);
             }
 
-            // Get subjects for this class to map global codes (KAN-01) to class-specific codes (KAN-06)
-            const { data: classSubjects } = await supabase
-                .from('subjects')
-                .select('id, subject_name, subject_code')
-                .eq('class_id', selectedClass);
-
-            // Get global fallback subjects
-            const { data: globalSubjects } = await supabase
-                .from('subjects')
-                .select('id, subject_name, subject_code')
-                .is('class_id', null)
-                .in('subject_code', selectedSubjects);
-
-            // Map each selected global subject code to the correct class-specific subject ID
-            const subjectMap = new Map<string, string>();
-            selectedSubjects.forEach(code => {
-                const globalSub = globalSubjects?.find(s => s.subject_code === code);
-                const subMeta = SUBJECTS.find(s => s.code === code);
-                const subName = subMeta ? subMeta.name : '';
-
-                const prefix = code.split('-')[0].toUpperCase();
-                const classSub = classSubjects?.find(s => {
-                    const sPrefix = s.subject_code.split('-')[0].toUpperCase();
-                    const sName = s.subject_name.toLowerCase();
-                    const targetName = subName.toLowerCase();
-                    
-                    return (
-                        sPrefix === prefix ||
-                        sName === targetName ||
-                        sName.includes(targetName) ||
-                        targetName.includes(sName)
-                    );
-                });
-
-                if (classSub) {
-                    subjectMap.set(code, classSub.id);
-                    console.log(`🎯 Mapped subject "${subName}" (${code}) -> Class-specific subject "${classSub.subject_name}" (${classSub.subject_code})`);
-                } else if (globalSub) {
-                    subjectMap.set(code, globalSub.id);
-                    console.log(`⚠️ Mapped subject "${subName}" (${code}) -> Global fallback subject "${globalSub.subject_name}" (${globalSub.subject_code})`);
-                }
-            });
+            // Map selected class subjects directly by ID
+            const selectedSubjectObjects = classSubjects.filter((s) => selectedSubjects.includes(s.id));
 
             // Fetch active students in the class for fast lookups and name matching
             const { data: classStudents, error: studentsFetchErr } = await supabase
@@ -246,26 +223,25 @@ export function UploadMarksModal({ onClose, onSuccess }: UploadMarksModalProps) 
 
                 successfulMatches++;
 
-                // Insert marks for each subject
-                for (const subjectCode of selectedSubjects) {
-                    let marks = row[subjectCode];
+                // Insert marks for each selected class subject
+                for (const subj of selectedSubjectObjects) {
+                    let marks = row[subj.subject_code] ?? row[subj.subject_name];
 
                     if (marks === undefined || marks === null) {
-                        const columnName = `${SUBJECTS.find((s) => s.code === subjectCode)?.name}${subjectCode}`;
+                        const columnName = `${subj.subject_name}${subj.subject_code}`;
                         marks = row[columnName];
                     }
 
                     if (marks !== undefined && marks !== null) {
                         const marksNum = parseFloat(marks);
-                        const subjectId = subjectMap.get(subjectCode);
-                        const customMax = maxMarksMap[subjectCode] || 100;
+                        const customMax = maxMarksMap[subj.id] || 100;
                         const percentage = customMax > 0 ? (marksNum / customMax) * 100 : 0;
 
-                        if (subjectId && !isNaN(marksNum)) {
+                        if (!isNaN(marksNum)) {
                             const { error: upsertError } = await supabase.from('marks').upsert({
                                 student_id: studentId,
                                 exam_id: examData.id,
-                                subject_id: subjectId,
+                                subject_id: subj.id,
                                 marks_obtained: marksNum,
                                 max_marks: customMax,
                                 percentage: percentage,
@@ -273,10 +249,8 @@ export function UploadMarksModal({ onClose, onSuccess }: UploadMarksModalProps) 
                             }, { onConflict: 'student_id,exam_id,subject_id' });
 
                             if (upsertError) {
-                                console.error(`Error saving mark for student ${studentIdStr} in ${subjectCode}:`, upsertError);
+                                console.error(`Error saving mark for student ${studentIdStr} in ${subj.subject_name}:`, upsertError);
                             }
-                        } else if (!subjectId) {
-                            console.warn(`Subject ID not found for code: ${subjectCode}`);
                         }
                     }
                 }
@@ -416,9 +390,9 @@ export function UploadMarksModal({ onClose, onSuccess }: UploadMarksModalProps) 
                         <option value="">Select Exam</option>
                         <option value="FA1">FA1</option>
                         <option value="FA2">FA2</option>
+                        <option value="SA1">SA1</option>
                         <option value="FA3">FA3</option>
                         <option value="FA4">FA4</option>
-                        <option value="SA1">SA1</option>
                         <option value="SA2">SA2</option>
                     </select>
                 </div>
@@ -428,37 +402,42 @@ export function UploadMarksModal({ onClose, onSuccess }: UploadMarksModalProps) 
                     <label style={{ display: 'block', fontSize: '13px', color: '#86868B', marginBottom: '8px' }}>
                         Select Subjects *
                     </label>
+                    {!selectedClass ? (
+                        <p style={{ fontSize: '13px', color: '#86868B', margin: 0 }}>Select a class first to load its subjects.</p>
+                    ) : classSubjects.length === 0 ? (
+                        <p style={{ fontSize: '13px', color: '#DC2626', margin: 0 }}>No subjects created for this class yet.</p>
+                    ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                        {SUBJECTS.map((subject) => (
+                        {classSubjects.map((subject) => (
                             <label
-                                key={subject.code}
+                                key={subject.id}
                                 style={{
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: '8px',
                                     padding: '12px',
                                     borderRadius: '8px',
-                                    background: selectedSubjects.includes(subject.code) ? '#E8F4FF' : '#F5F5F7',
-                                    border: selectedSubjects.includes(subject.code) ? '2px solid #0071E3' : '2px solid transparent',
+                                    background: selectedSubjects.includes(subject.id) ? '#E8F4FF' : '#F5F5F7',
+                                    border: selectedSubjects.includes(subject.id) ? '2px solid #0071E3' : '2px solid transparent',
                                 }}
                             >
                                 <input
                                     type="checkbox"
-                                    checked={selectedSubjects.includes(subject.code)}
-                                    onChange={() => handleSubjectToggle(subject.code)}
+                                    checked={selectedSubjects.includes(subject.id)}
+                                    onChange={() => handleSubjectToggle(subject.id)}
                                     style={{ width: '18px', height: '18px', cursor: 'pointer' }}
                                 />
-                                <div style={{ flex: 1, cursor: 'pointer' }} onClick={() => handleSubjectToggle(subject.code)}>
-                                    <div style={{ fontSize: '14px', fontWeight: '500' }}>{subject.name}</div>
-                                    <div style={{ fontSize: '12px', color: '#86868B' }}>({subject.code})</div>
+                                <div style={{ flex: 1, cursor: 'pointer' }} onClick={() => handleSubjectToggle(subject.id)}>
+                                    <div style={{ fontSize: '14px', fontWeight: '500' }}>{subject.subject_name}</div>
+                                    <div style={{ fontSize: '12px', color: '#86868B' }}>({subject.subject_code})</div>
                                 </div>
-                                {selectedSubjects.includes(subject.code) && (
+                                {selectedSubjects.includes(subject.id) && (
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                         <span style={{ fontSize: '12px', color: '#86868B' }}>Max:</span>
                                         <input
                                             type="number"
-                                            value={maxMarksMap[subject.code] || ''}
-                                            onChange={(e) => handleMaxMarksChange(subject.code, e.target.value)}
+                                            value={maxMarksMap[subject.id] || ''}
+                                            onChange={(e) => handleMaxMarksChange(subject.id, e.target.value)}
                                             style={{
                                                 width: '50px',
                                                 height: '28px',
@@ -475,6 +454,7 @@ export function UploadMarksModal({ onClose, onSuccess }: UploadMarksModalProps) 
                             </label>
                         ))}
                     </div>
+                    )}
                 </div>
 
                 {/* Format Guide */}
