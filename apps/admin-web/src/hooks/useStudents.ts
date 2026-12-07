@@ -148,7 +148,9 @@ export function useStudents(): UseStudentsReturn {
                 result = result.filter(s => s.class_id === filters.classId);
             }
             if (filters.academicYearId) {
-                result = result.filter(s => s.academic_year_id === filters.academicYearId);
+                result = result.filter(
+                    s => s.academic_year_id === filters.academicYearId || !s.academic_year_id
+                );
             }
             if (filters.gender) {
                 result = result.filter(s => s.gender === filters.gender);
@@ -181,16 +183,20 @@ export function useStudents(): UseStudentsReturn {
 
     const deleteStudent = useCallback(async (id: string): Promise<boolean> => {
         try {
-            console.log(`🗑️ Deleting student: ${id}`);
+            console.log(`🗑️ Permanently deleting student: ${id}`);
 
-            const { error: deleteError } = await supabase
+            const { data: deletedRows, error: deleteError } = await supabase
                 .from('students')
                 .delete()
-                .eq('id', id);
+                .eq('id', id)
+                .select('id');
 
             if (deleteError) throw deleteError;
+            if (!deletedRows || deletedRows.length === 0) {
+                throw new Error('Student could not be deleted. Please verify your admin permissions.');
+            }
 
-            console.log('✅ Student deleted successfully');
+            console.log('✅ Student permanently deleted');
             await fetchStudents();
             return true;
         } catch (err: any) {

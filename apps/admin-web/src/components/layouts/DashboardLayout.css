@@ -29,6 +29,7 @@
 @media (max-width: 768px) {
     .dashboard-main {
         margin-left: 0;
+        padding-top: 56px;
     }
 
     .dashboard-content {

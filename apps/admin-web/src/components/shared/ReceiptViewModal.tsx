@@ -8,6 +8,8 @@ import {
     receiptNumberToWords,
     triggerReceiptPrintPortal
 } from './OfficialReceiptSheet';
+import { PrintOptionsModal } from './PrintOptionsModal';
+import { type PrintLayoutSettings } from '../../utils/printLayout';
 import './ReceiptViewModal.css';
 
 interface ReceiptViewModalProps {
@@ -68,6 +70,7 @@ const ITEM_NAME_MAP: Record<string, { kn: string; en: string }> = {
 export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) {
     const [loading, setLoading] = useState(true);
     const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+    const [showPrintOptions, setShowPrintOptions] = useState(false);
     const [student, setStudent] = useState<StudentData | null>(null);
 
     useEffect(() => {
@@ -193,8 +196,9 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
         };
     }, [receipt, student, displayReceiptNumber, itemDetails, isCancelled]);
 
-    const handlePrint = () => {
-        triggerReceiptPrintPortal(0, officialData);
+    const handleConfirmPrint = (settings: PrintLayoutSettings) => {
+        setShowPrintOptions(false);
+        triggerReceiptPrintPortal(60, officialData, settings);
     };
 
     if (loading) {
@@ -245,7 +249,7 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
                             </p>
                         </div>
                         <div className="modal-btn-group">
-                            <button type="button" className="modal-print-btn" onClick={handlePrint}>
+                            <button type="button" className="modal-print-btn" onClick={() => setShowPrintOptions(true)}>
                                 <Printer size={16} />
                                 <span>Print Receipt</span>
                             </button>
@@ -263,6 +267,14 @@ export function ReceiptViewModal({ receiptId, onClose }: ReceiptViewModalProps) 
 
             {/* Unified top-level print portal */}
             <ReceiptPrintPortal data={officialData} />
+
+            <PrintOptionsModal
+                isOpen={showPrintOptions}
+                docKind="receipt"
+                documentLabel={`Receipt #${displayReceiptNumber}`}
+                onClose={() => setShowPrintOptions(false)}
+                onPrint={handleConfirmPrint}
+            />
         </>
     );
 }

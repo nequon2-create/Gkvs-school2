@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { buildStudentDocumentTitle, printWithDocumentTitle, sanitizePrintFilename } from '../../utils/printDocumentTitle';
+import { executePrintWithLayout, type PrintLayoutSettings } from '../../utils/printLayout';
 import './OfficialReceiptSheet.css';
 
 export interface OfficialReceiptFeeItem {
@@ -82,11 +83,25 @@ export function getReceiptDocumentTitle(data?: OfficialReceiptData | null): stri
  */
 export function triggerReceiptPrintPortal(
     delayMs = 0,
-    data?: OfficialReceiptData | null
+    data?: OfficialReceiptData | null,
+    layoutSettings?: PrintLayoutSettings
 ): void {
+    const title = getReceiptDocumentTitle(data);
+
+    if (layoutSettings) {
+        executePrintWithLayout({
+            docKind: 'receipt',
+            title,
+            settings: layoutSettings,
+            delayMs,
+            beforePrint: () => document.body.classList.add('printing-gkvs-receipt'),
+            afterPrint: () => document.body.classList.remove('printing-gkvs-receipt'),
+        });
+        return;
+    }
+
     const invokePrint = () => {
         if (typeof document === 'undefined' || typeof window === 'undefined') return;
-        const title = getReceiptDocumentTitle(data);
         printWithDocumentTitle(
             title,
             () => document.body.classList.add('printing-gkvs-receipt'),

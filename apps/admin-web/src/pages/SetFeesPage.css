@@ -848,6 +848,15 @@
     font-weight: 700;
 }
 
+.sf-badge-neutral {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #F1F5F9;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 700;
+}
+
 .sf-accordion-chevron {
     color: #64748B;
     flex-shrink: 0;
@@ -995,6 +1004,28 @@
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
+}
+
+.sf-custom-student-row.default-row {
+    background: #F8FAFC;
+    border-color: #E2E8F0;
+}
+
+.sf-badge-mini {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.sf-badge-mini.custom {
+    background: #FEF3C7;
+    color: #B45309;
+}
+
+.sf-badge-mini.default {
+    background: #EFF6FF;
+    color: #1D4ED8;
 }
 
 .sf-custom-student-info-col {

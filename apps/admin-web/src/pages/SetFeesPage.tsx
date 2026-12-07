@@ -117,6 +117,7 @@ interface AcademicCustomStudent {
     rollNumber: string | number | null;
     totalAmount: number;
     amountPaid: number;
+    isCustom: boolean;
     feeRow: any;
 }
 
@@ -126,6 +127,7 @@ interface AcademicOverviewRow {
     classFee: any | null;
     classFeeTotal: number;
     customStudents: AcademicCustomStudent[];
+    assignedStudents: AcademicCustomStudent[];
 }
 
 interface ItemCustomStudent {
@@ -134,6 +136,7 @@ interface ItemCustomStudent {
     rollNumber: string | number | null;
     totalAmount: number;
     amountPaid: number;
+    isCustom: boolean;
     breakdown: ItemFeeBreakdown;
 }
 
@@ -145,6 +148,7 @@ interface ItemOverviewRow {
     classBreakdown: ItemFeeBreakdown;
     hasClassDefault: boolean;
     customStudents: ItemCustomStudent[];
+    assignedStudents: ItemCustomStudent[];
 }
 
 type ToastState = {
@@ -154,7 +158,14 @@ type ToastState = {
 
 type ConfirmAction =
     | { kind: 'reset' }
-    | { kind: 'delete_academic_class'; classId: string; className: string; totalAmount: number }
+    | {
+          kind: 'delete_academic_class';
+          classId: string;
+          className: string;
+          totalAmount: number;
+          assignedCount: number;
+          totalPaidInClass: number;
+      }
     | {
           kind: 'delete_academic_student';
           classId: string;
@@ -163,7 +174,14 @@ type ConfirmAction =
           classFee: any | null;
           classFeeTotal: number;
       }
-    | { kind: 'delete_items_class'; classId: string; className: string; totalAmount: number }
+    | {
+          kind: 'delete_items_class';
+          classId: string;
+          className: string;
+          totalAmount: number;
+          assignedCount: number;
+          totalPaidInClass: number;
+      }
     | {
           kind: 'delete_items_student';
           classId: string;
@@ -318,7 +336,7 @@ export function SetFeesPage() {
                 .from('students')
                 .select('id, full_name, roll_number, registration_number')
                 .eq('class_id', classId)
-                .eq('academic_year_id', currentYear.id)
+                .or(`academic_year_id.eq.${currentYear.id},academic_year_id.is.null`)
                 .eq('is_active', true)
                 .order('roll_number', { ascending: true });
 
@@ -437,7 +455,7 @@ export function SetFeesPage() {
                 supabase
                     .from('students')
                     .select('id, full_name, roll_number, class_id')
-                    .eq('academic_year_id', currentYear.id)
+                    .or(`academic_year_id.eq.${currentYear.id},academic_year_id.is.null`)
                     .eq('is_active', true)
                     .order('roll_number', { ascending: true })
             ]);
@@ -462,6 +480,7 @@ export function SetFeesPage() {
                 });
 
                 const customStudents: AcademicCustomStudent[] = [];
+                const assignedStudents: AcademicCustomStudent[] = [];
                 for (const sf of classStudentFees) {
                     const student = studentMap.get(sf.student_id);
                     if (!student) continue;
@@ -473,27 +492,35 @@ export function SetFeesPage() {
                         ? sfTotal > 0
                         : sfTotal !== classFeeTotal || !areAcademicFeesEqual(sfBreakdown, classBreakdown);
 
+                    const entry: AcademicCustomStudent = {
+                        studentId: student.id,
+                        studentFeeId: sf.id,
+                        fullName: student.full_name,
+                        rollNumber: student.roll_number,
+                        totalAmount: sfTotal,
+                        amountPaid: Number(sf.amount_paid) || 0,
+                        isCustom,
+                        feeRow: sf
+                    };
+
+                    if (sfTotal > 0 || entry.amountPaid > 0) {
+                        assignedStudents.push(entry);
+                    }
                     if (isCustom) {
-                        customStudents.push({
-                            studentId: student.id,
-                            studentFeeId: sf.id,
-                            fullName: student.full_name,
-                            rollNumber: student.roll_number,
-                            totalAmount: sfTotal,
-                            amountPaid: Number(sf.amount_paid) || 0,
-                            feeRow: sf
-                        });
+                        customStudents.push(entry);
                     }
                 }
 
                 customStudents.sort((a, b) => a.fullName.localeCompare(b.fullName));
+                assignedStudents.sort((a, b) => a.fullName.localeCompare(b.fullName));
 
                 return {
                     classId: cls.id,
                     className: `${cls.class_name}${cls.section ? ` - ${cls.section}` : ''}`,
                     classFee,
                     classFeeTotal,
-                    customStudents
+                    customStudents,
+                    assignedStudents
                 };
             });
 
@@ -513,7 +540,7 @@ export function SetFeesPage() {
                 supabase
                     .from('students')
                     .select('id, full_name, roll_number, class_id')
-                    .eq('academic_year_id', currentYear.id)
+                    .or(`academic_year_id.eq.${currentYear.id},academic_year_id.is.null`)
                     .eq('is_active', true)
                     .order('roll_number', { ascending: true })
             ]);
@@ -547,6 +574,7 @@ export function SetFeesPage() {
                 });
 
                 const customStudents: ItemCustomStudent[] = [];
+                const assignedStudents: ItemCustomStudent[] = [];
                 perStudentRows.forEach((rows, studentId) => {
                     const student = studentMap.get(studentId);
                     if (!student) return;
@@ -564,19 +592,26 @@ export function SetFeesPage() {
                         ? totalAmount > 0
                         : !areItemBreakdownsEqual(breakdown, classBreakdown);
 
+                    const entry: ItemCustomStudent = {
+                        studentId: student.id,
+                        fullName: student.full_name,
+                        rollNumber: student.roll_number,
+                        totalAmount,
+                        amountPaid,
+                        isCustom,
+                        breakdown
+                    };
+
+                    if (totalAmount > 0 || amountPaid > 0) {
+                        assignedStudents.push(entry);
+                    }
                     if (isCustom) {
-                        customStudents.push({
-                            studentId: student.id,
-                            fullName: student.full_name,
-                            rollNumber: student.roll_number,
-                            totalAmount,
-                            amountPaid,
-                            breakdown
-                        });
+                        customStudents.push(entry);
                     }
                 });
 
                 customStudents.sort((a, b) => a.fullName.localeCompare(b.fullName));
+                assignedStudents.sort((a, b) => a.fullName.localeCompare(b.fullName));
 
                 return {
                     classId: cls.id,
@@ -585,7 +620,8 @@ export function SetFeesPage() {
                     classItemTotal,
                     classBreakdown,
                     hasClassDefault,
-                    customStudents
+                    customStudents,
+                    assignedStudents
                 };
             });
 
@@ -651,6 +687,48 @@ export function SetFeesPage() {
         }
     };
 
+    const fetchActiveAcademicPaidMap = async (
+        studentIds: string[],
+        academicYearId: string
+    ): Promise<Map<string, number>> => {
+        const paidMap = new Map<string, number>();
+        if (studentIds.length === 0) return paidMap;
+        const { data } = await supabase
+            .from('fee_receipts')
+            .select('student_id, amount_paid')
+            .in('student_id', studentIds)
+            .eq('academic_year_id', academicYearId)
+            .or('receipt_type.eq.academic,receipt_type.is.null')
+            .or('is_cancelled.is.null,is_cancelled.eq.false');
+
+        (data || []).forEach((r: any) => {
+            paidMap.set(r.student_id, (paidMap.get(r.student_id) || 0) + (Number(r.amount_paid) || 0));
+        });
+        return paidMap;
+    };
+
+    const fetchActiveItemPaidMap = async (
+        studentIds: string[],
+        academicYearId: string,
+        itemType: string
+    ): Promise<Map<string, number>> => {
+        const paidMap = new Map<string, number>();
+        if (studentIds.length === 0) return paidMap;
+        const { data } = await supabase
+            .from('fee_receipts')
+            .select('student_id, amount_paid')
+            .in('student_id', studentIds)
+            .eq('academic_year_id', academicYearId)
+            .eq('receipt_type', 'item')
+            .eq('item_type', itemType)
+            .or('is_cancelled.is.null,is_cancelled.eq.false');
+
+        (data || []).forEach((r: any) => {
+            paidMap.set(r.student_id, (paidMap.get(r.student_id) || 0) + (Number(r.amount_paid) || 0));
+        });
+        return paidMap;
+    };
+
     // Save Academic Year Fees
     const handleSaveAcademicFees = async () => {
         if (!selectedClassId || !currentYear) return;
@@ -676,13 +754,7 @@ export function SetFeesPage() {
 
                 if (students.length > 0) {
                     const studentIds = students.map(s => s.id);
-                    const { data: existingStudentFees } = await supabase
-                        .from('student_fees')
-                        .select('student_id, amount_paid')
-                        .in('student_id', studentIds)
-                        .eq('academic_year_id', currentYear.id);
-
-                    const existingFeeMap = new Map(existingStudentFees?.map(sf => [sf.student_id, sf.amount_paid || 0]) || []);
+                    const existingFeeMap = await fetchActiveAcademicPaidMap(studentIds, currentYear.id);
 
                     const studentFeesToUpsert = studentIds.map(studentId => {
                         const paidAmount = existingFeeMap.get(studentId) || 0;
@@ -694,6 +766,12 @@ export function SetFeesPage() {
                             total_amount: totalAmount,
                             amount_paid: paidAmount,
                             amount_pending: pendingAmount,
+                            payment_status:
+                                paidAmount >= totalAmount && totalAmount > 0
+                                    ? 'Paid'
+                                    : paidAmount > 0
+                                        ? 'Partial'
+                                        : 'Pending',
                             ...fees,
                             updated_at: new Date().toISOString()
                         };
@@ -713,13 +791,7 @@ export function SetFeesPage() {
                     return;
                 }
 
-                const { data: existingStudentFees } = await supabase
-                    .from('student_fees')
-                    .select('student_id, amount_paid')
-                    .in('student_id', selectedStudentIds)
-                    .eq('academic_year_id', currentYear.id);
-
-                const existingFeeMap = new Map(existingStudentFees?.map(sf => [sf.student_id, sf.amount_paid || 0]) || []);
+                const existingFeeMap = await fetchActiveAcademicPaidMap(selectedStudentIds, currentYear.id);
 
                 const studentFeesToUpsert = selectedStudentIds.map(studentId => {
                     const paidAmount = existingFeeMap.get(studentId) || 0;
@@ -731,6 +803,12 @@ export function SetFeesPage() {
                         total_amount: totalAmount,
                         amount_paid: paidAmount,
                         amount_pending: pendingAmount,
+                        payment_status:
+                            paidAmount >= totalAmount && totalAmount > 0
+                                ? 'Paid'
+                                : paidAmount > 0
+                                    ? 'Partial'
+                                    : 'Pending',
                         ...fees,
                         updated_at: new Date().toISOString()
                     };
@@ -784,14 +862,7 @@ export function SetFeesPage() {
                     const studentIds = students.map(s => s.id);
                     for (const item of ANCILLARY_ITEMS) {
                         const amount = itemFees[item.key as keyof ItemFeeBreakdown];
-                        const { data: existingRows } = await supabase
-                            .from('student_item_fees')
-                            .select('student_id, amount_paid')
-                            .in('student_id', studentIds)
-                            .eq('academic_year_id', currentYear.id)
-                            .eq('item_type', item.key);
-
-                        const existingPaidMap = new Map(existingRows?.map(r => [r.student_id, r.amount_paid || 0]) || []);
+                        const existingPaidMap = await fetchActiveItemPaidMap(studentIds, currentYear.id, item.key);
 
                         const rowsToUpsert = studentIds.map(studentId => {
                             const paid = existingPaidMap.get(studentId) || 0;
@@ -824,14 +895,7 @@ export function SetFeesPage() {
 
                 for (const item of ANCILLARY_ITEMS) {
                     const amount = itemFees[item.key as keyof ItemFeeBreakdown];
-                    const { data: existingRows } = await supabase
-                        .from('student_item_fees')
-                        .select('student_id, amount_paid')
-                        .in('student_id', selectedStudentIds)
-                        .eq('academic_year_id', currentYear.id)
-                        .eq('item_type', item.key);
-
-                    const existingPaidMap = new Map(existingRows?.map(r => [r.student_id, r.amount_paid || 0]) || []);
+                    const existingPaidMap = await fetchActiveItemPaidMap(selectedStudentIds, currentYear.id, item.key);
 
                     const rowsToUpsert = selectedStudentIds.map(studentId => {
                         const paid = existingPaidMap.get(studentId) || 0;
@@ -874,7 +938,7 @@ export function SetFeesPage() {
     };
 
     // Execute confirmed modal actions
-    const executeConfirmAction = async (mode: 'primary' | 'revert' = 'primary') => {
+    const executeConfirmAction = async (mode: 'primary' | 'revert' | 'default_only' = 'primary') => {
         if (!confirmAction || !currentYear) return;
 
         if (confirmAction.kind === 'reset') {
@@ -898,23 +962,64 @@ export function SetFeesPage() {
                     .eq('academic_year_id', currentYear.id);
 
                 if (error) throw error;
-                if (selectedClassId === confirmAction.classId && applyTo === 'class') {
+
+                if (mode === 'primary') {
+                    const { data: classStudents } = await supabase
+                        .from('students')
+                        .select('id')
+                        .eq('class_id', confirmAction.classId);
+
+                    const classStudentIds = (classStudents || []).map((s: any) => s.id);
+                    if (classStudentIds.length > 0) {
+                        const { error: studentDelErr } = await supabase
+                            .from('student_fees')
+                            .delete()
+                            .in('student_id', classStudentIds)
+                            .eq('academic_year_id', currentYear.id);
+
+                        if (studentDelErr) throw studentDelErr;
+                    }
+
+                    const { error: byClassDelErr } = await supabase
+                        .from('student_fees')
+                        .delete()
+                        .eq('class_id', confirmAction.classId)
+                        .eq('academic_year_id', currentYear.id);
+
+                    if (byClassDelErr) throw byClassDelErr;
+                }
+
+                if (selectedClassId === confirmAction.classId) {
                     setFees(initialFeeState);
                 }
                 await fetchPublishedOverview();
-                showToast('success', `Class-wide default fee deleted for ${confirmAction.className}.`);
+                showToast(
+                    'success',
+                    mode === 'primary'
+                        ? `Academic fees deleted for ${confirmAction.className} and all students in this class.`
+                        : `Class-wide default fee deleted for ${confirmAction.className}.`
+                );
             } else if (confirmAction.kind === 'delete_academic_student') {
                 const { student, classId, classFee, classFeeTotal } = confirmAction;
 
                 if (mode === 'revert' && classFee) {
                     const defaultFees = extractAcademicFees(classFee);
-                    const pendingAmount = Math.max(0, classFeeTotal - student.amountPaid);
+                    const paidMap = await fetchActiveAcademicPaidMap([student.studentId], currentYear.id);
+                    const actualPaid = paidMap.get(student.studentId) || 0;
+                    const pendingAmount = Math.max(0, classFeeTotal - actualPaid);
                     const { error } = await supabase
                         .from('student_fees')
                         .update({
                             class_id: classId,
                             total_amount: classFeeTotal,
+                            amount_paid: actualPaid,
                             amount_pending: pendingAmount,
+                            payment_status:
+                                actualPaid >= classFeeTotal && classFeeTotal > 0
+                                    ? 'Paid'
+                                    : actualPaid > 0
+                                        ? 'Partial'
+                                        : 'Pending',
                             ...defaultFees,
                             updated_at: new Date().toISOString()
                         })
@@ -935,7 +1040,7 @@ export function SetFeesPage() {
                     if (selectedStudentIds.includes(student.studentId)) {
                         fetchExistingFees();
                     }
-                    showToast('success', `Custom fee structure deleted for ${student.fullName}.`);
+                    showToast('success', `Academic fee deleted for ${student.fullName}.`);
                 }
                 await fetchPublishedOverview();
             } else if (confirmAction.kind === 'delete_items_class') {
@@ -946,26 +1051,51 @@ export function SetFeesPage() {
                     .eq('academic_year_id', currentYear.id);
 
                 if (error) throw error;
-                if (selectedClassId === confirmAction.classId && applyTo === 'class') {
+
+                if (mode === 'primary') {
+                    const { data: classStudents } = await supabase
+                        .from('students')
+                        .select('id')
+                        .eq('class_id', confirmAction.classId);
+
+                    const classStudentIds = (classStudents || []).map((s: any) => s.id);
+                    if (classStudentIds.length > 0) {
+                        const { error: studentItemDelErr } = await supabase
+                            .from('student_item_fees')
+                            .delete()
+                            .in('student_id', classStudentIds)
+                            .eq('academic_year_id', currentYear.id);
+
+                        if (studentItemDelErr) throw studentItemDelErr;
+                    }
+
+                    const { error: byClassDelErr } = await supabase
+                        .from('student_item_fees')
+                        .delete()
+                        .eq('class_id', confirmAction.classId)
+                        .eq('academic_year_id', currentYear.id);
+
+                    if (byClassDelErr) throw byClassDelErr;
+                }
+
+                if (selectedClassId === confirmAction.classId) {
                     setItemFees(initialItemFeeState);
                 }
                 await fetchItemOverview();
-                showToast('success', `Class-wide ancillary item fees deleted for ${confirmAction.className}.`);
+                showToast(
+                    'success',
+                    mode === 'primary'
+                        ? `Ancillary item fees deleted for ${confirmAction.className} and all students in this class.`
+                        : `Class-wide ancillary item fees deleted for ${confirmAction.className}.`
+                );
             } else if (confirmAction.kind === 'delete_items_student') {
                 const { student, classId, hasClassDefault, classBreakdown } = confirmAction;
 
                 if (mode === 'revert' && hasClassDefault) {
                     for (const item of ANCILLARY_ITEMS) {
                         const amount = classBreakdown[item.key];
-                        const { data: existingRow } = await supabase
-                            .from('student_item_fees')
-                            .select('amount_paid')
-                            .eq('student_id', student.studentId)
-                            .eq('academic_year_id', currentYear.id)
-                            .eq('item_type', item.key)
-                            .maybeSingle();
-
-                        const paid = Number(existingRow?.amount_paid) || 0;
+                        const paidMap = await fetchActiveItemPaidMap([student.studentId], currentYear.id, item.key);
+                        const paid = paidMap.get(student.studentId) || 0;
                         const { error } = await supabase
                             .from('student_item_fees')
                             .upsert({
@@ -996,7 +1126,7 @@ export function SetFeesPage() {
                     if (selectedStudentIds.includes(student.studentId)) {
                         fetchExistingItemFees();
                     }
-                    showToast('success', `Custom item fees deleted for ${student.fullName}.`);
+                    showToast('success', `Ancillary item fees deleted for ${student.fullName}.`);
                 }
                 await fetchItemOverview();
             }
@@ -1373,6 +1503,65 @@ export function SetFeesPage() {
                             <strong>₹{activeTotal.toLocaleString('en-IN')}</strong>
                         </div>
                         <div className="sf-footer-actions">
+                            {applyTo === 'students' &&
+                                selectedStudentIds.length === 1 &&
+                                (() => {
+                                    const targetId = selectedStudentIds[0];
+                                    if (feeCategory === 'academic' && currentAcademicOverview) {
+                                        const found = currentAcademicOverview.assignedStudents.find(
+                                            s => s.studentId === targetId
+                                        );
+                                        if (!found) return null;
+                                        return (
+                                            <button
+                                                type="button"
+                                                className="sf-btn-danger"
+                                                onClick={() =>
+                                                    setConfirmAction({
+                                                        kind: 'delete_academic_student',
+                                                        classId: currentAcademicOverview.classId,
+                                                        className: currentAcademicOverview.className,
+                                                        student: found,
+                                                        classFee: currentAcademicOverview.classFee,
+                                                        classFeeTotal: currentAcademicOverview.classFeeTotal
+                                                    })
+                                                }
+                                                disabled={saving || deleting}
+                                            >
+                                                <Trash2 size={16} />
+                                                <span>Delete Student Fee</span>
+                                            </button>
+                                        );
+                                    }
+                                    if (feeCategory === 'items' && currentItemOverview) {
+                                        const found = currentItemOverview.assignedStudents.find(
+                                            s => s.studentId === targetId
+                                        );
+                                        if (!found) return null;
+                                        return (
+                                            <button
+                                                type="button"
+                                                className="sf-btn-danger"
+                                                onClick={() =>
+                                                    setConfirmAction({
+                                                        kind: 'delete_items_student',
+                                                        classId: currentItemOverview.classId,
+                                                        className: currentItemOverview.className,
+                                                        student: found,
+                                                        hasClassDefault: currentItemOverview.hasClassDefault,
+                                                        classBreakdown: currentItemOverview.classBreakdown,
+                                                        classItemTotal: currentItemOverview.classItemTotal
+                                                    })
+                                                }
+                                                disabled={saving || deleting}
+                                            >
+                                                <Trash2 size={16} />
+                                                <span>Delete Student Fee</span>
+                                            </button>
+                                        );
+                                    }
+                                    return null;
+                                })()}
                             <button
                                 type="button"
                                 className="sf-btn-secondary"
@@ -1420,7 +1609,8 @@ export function SetFeesPage() {
                     <div className="sf-accordion-list">
                         {publishedOverview.map((item) => {
                             const isExpanded = !!expandedAcademicClasses[item.classId];
-                            const hasAny = !!item.classFee || item.customStudents.length > 0;
+                            const hasAny = !!item.classFee || item.assignedStudents.length > 0;
+                            const totalPaidInClass = item.assignedStudents.reduce((s, st) => s + st.amountPaid, 0);
 
                             return (
                                 <div key={item.classId} className={`sf-accordion-item ${isExpanded ? 'expanded' : ''}`}>
@@ -1438,6 +1628,12 @@ export function SetFeesPage() {
                                             {item.classFee && (
                                                 <span className="sf-badge-blue">
                                                     Class Default: ₹{item.classFeeTotal.toLocaleString('en-IN')}
+                                                </span>
+                                            )}
+                                            {item.assignedStudents.length > 0 && (
+                                                <span className="sf-badge-neutral">
+                                                    {item.assignedStudents.length}{' '}
+                                                    {item.assignedStudents.length === 1 ? 'Student' : 'Students'}
                                                 </span>
                                             )}
                                             {item.customStudents.length > 0 && (
@@ -1496,7 +1692,9 @@ export function SetFeesPage() {
                                                                         kind: 'delete_academic_class',
                                                                         classId: item.classId,
                                                                         className: item.className,
-                                                                        totalAmount: item.classFeeTotal
+                                                                        totalAmount: item.classFeeTotal,
+                                                                        assignedCount: item.assignedStudents.length,
+                                                                        totalPaidInClass
                                                                     })
                                                                 }
                                                             >
@@ -1521,27 +1719,34 @@ export function SetFeesPage() {
                                                 )}
                                             </div>
 
-                                            {/* Custom Student Fees */}
+                                            {/* Assigned & Custom Student Fees */}
                                             <div className="sf-overview-section">
-                                                <div className="sf-overview-section-label">CUSTOM STUDENT FEES</div>
-                                                {item.customStudents.length === 0 ? (
+                                                <div className="sf-overview-section-label">
+                                                    STUDENT FEES ASSIGNED ({item.assignedStudents.length})
+                                                </div>
+                                                {item.assignedStudents.length === 0 ? (
                                                     <div className="sf-dashed-empty">
-                                                        <span>No individual student custom configurations.</span>
+                                                        <span>No students currently have academic fees assigned in this class.</span>
                                                     </div>
                                                 ) : (
                                                     <div className="sf-custom-student-list">
-                                                        {item.customStudents.map((student) => (
+                                                        {item.assignedStudents.map((student) => (
                                                             <div
                                                                 key={student.studentId}
-                                                                className="sf-custom-student-row"
+                                                                className={`sf-custom-student-row ${student.isCustom ? '' : 'default-row'}`}
                                                             >
                                                                 <div className="sf-custom-student-info">
                                                                     <span className="sf-custom-student-name">
                                                                         {student.fullName}
                                                                     </span>
+                                                                    <span className={`sf-badge-mini ${student.isCustom ? 'custom' : 'default'}`}>
+                                                                        {student.isCustom ? 'Custom' : 'Class Default'}
+                                                                    </span>
                                                                     <span className="sf-custom-student-total">
-                                                                        (Custom Total: ₹
-                                                                        {student.totalAmount.toLocaleString('en-IN')})
+                                                                        Total: ₹{student.totalAmount.toLocaleString('en-IN')}
+                                                                        {student.amountPaid > 0
+                                                                            ? ` • Paid: ₹${student.amountPaid.toLocaleString('en-IN')}`
+                                                                            : ''}
                                                                     </span>
                                                                 </div>
                                                                 <div className="sf-row-actions">
@@ -1592,7 +1797,8 @@ export function SetFeesPage() {
                     <div className="sf-accordion-list">
                         {itemPublishedOverview.map((item) => {
                             const isExpanded = !!expandedItemClasses[item.classId];
-                            const hasAny = item.hasClassDefault || item.customStudents.length > 0;
+                            const hasAny = item.hasClassDefault || item.assignedStudents.length > 0;
+                            const totalPaidInClass = item.assignedStudents.reduce((s, st) => s + st.amountPaid, 0);
 
                             return (
                                 <div key={item.classId} className={`sf-accordion-item ${isExpanded ? 'expanded' : ''}`}>
@@ -1610,6 +1816,12 @@ export function SetFeesPage() {
                                             {item.hasClassDefault && (
                                                 <span className="sf-badge-blue">
                                                     Total Item Fees: ₹{item.classItemTotal.toLocaleString('en-IN')}
+                                                </span>
+                                            )}
+                                            {item.assignedStudents.length > 0 && (
+                                                <span className="sf-badge-neutral">
+                                                    {item.assignedStudents.length}{' '}
+                                                    {item.assignedStudents.length === 1 ? 'Student' : 'Students'}
                                                 </span>
                                             )}
                                             {item.customStudents.length > 0 && (
@@ -1671,7 +1883,9 @@ export function SetFeesPage() {
                                                                         kind: 'delete_items_class',
                                                                         classId: item.classId,
                                                                         className: item.className,
-                                                                        totalAmount: item.classItemTotal
+                                                                        totalAmount: item.classItemTotal,
+                                                                        assignedCount: item.assignedStudents.length,
+                                                                        totalPaidInClass
                                                                     })
                                                                 }
                                                             >
@@ -1698,38 +1912,42 @@ export function SetFeesPage() {
                                                 )}
                                             </div>
 
-                                            {/* Custom Student Item Fees */}
+                                            {/* Assigned & Custom Student Item Fees */}
                                             <div className="sf-overview-section">
                                                 <div className="sf-overview-section-label">
-                                                    CUSTOM STUDENT ITEM FEES
+                                                    STUDENT ITEM FEES ASSIGNED ({item.assignedStudents.length})
                                                 </div>
-                                                {item.customStudents.length === 0 ? (
+                                                {item.assignedStudents.length === 0 ? (
                                                     <div className="sf-dashed-empty">
-                                                        <span>No individual student custom item configurations.</span>
+                                                        <span>No students currently have item fees assigned in this class.</span>
                                                     </div>
                                                 ) : (
                                                     <div className="sf-custom-student-list">
-                                                        {item.customStudents.map((student) => (
+                                                        {item.assignedStudents.map((student) => (
                                                             <div
                                                                 key={student.studentId}
-                                                                className="sf-custom-student-row"
+                                                                className={`sf-custom-student-row ${student.isCustom ? '' : 'default-row'}`}
                                                             >
                                                                 <div className="sf-custom-student-info-col">
                                                                     <div className="sf-custom-student-info">
                                                                         <span className="sf-custom-student-name">
                                                                             {student.fullName}
                                                                         </span>
+                                                                        <span className={`sf-badge-mini ${student.isCustom ? 'custom' : 'default'}`}>
+                                                                            {student.isCustom ? 'Custom' : 'Class Default'}
+                                                                        </span>
                                                                         <span className="sf-custom-student-total">
-                                                                            (Total Item Fees: ₹
-                                                                            {student.totalAmount.toLocaleString('en-IN')}
-                                                                            )
+                                                                            Total: ₹{student.totalAmount.toLocaleString('en-IN')}
+                                                                            {student.amountPaid > 0
+                                                                                ? ` • Paid: ₹${student.amountPaid.toLocaleString('en-IN')}`
+                                                                                : ''}
                                                                         </span>
                                                                     </div>
                                                                     <div className="sf-breakdown-chips">
                                                                         {ANCILLARY_ITEMS.filter(
                                                                             (ai) => student.breakdown[ai.key] > 0
                                                                         ).map((ai) => (
-                                                                            <span key={ai.key} className="sf-chip warm">
+                                                                            <span key={ai.key} className={`sf-chip ${student.isCustom ? 'warm' : ''}`}>
                                                                                 {ai.icon} {ai.shortLabel}: ₹
                                                                                 {student.breakdown[
                                                                                     ai.key
@@ -1801,8 +2019,8 @@ export function SetFeesPage() {
                                     ? 'Reset Fee Fields?'
                                     : confirmAction.kind === 'delete_academic_class' ||
                                         confirmAction.kind === 'delete_items_class'
-                                        ? `Delete ${confirmAction.className} Class Default?`
-                                        : `Delete Custom Fees for ${confirmAction.student.fullName}?`}
+                                        ? `Delete ${confirmAction.className} Class Fee?`
+                                        : `Delete Fee for ${confirmAction.student.fullName}?`}
                             </h3>
                             <button
                                 type="button"
@@ -1818,37 +2036,55 @@ export function SetFeesPage() {
                             {confirmAction.kind === 'reset' &&
                                 'All fee inputs currently in the editor will be cleared to ₹0. This will not change published structures until you click Publish.'}
 
-                            {confirmAction.kind === 'delete_academic_class' &&
-                                `This removes the class-wide default academic fee (₹${confirmAction.totalAmount.toLocaleString('en-IN')}) for ${confirmAction.className}. Existing individual student records will remain unchanged.`}
+                            {confirmAction.kind === 'delete_academic_class' && (
+                                <>
+                                    Class-wide default academic fee: <strong>₹{confirmAction.totalAmount.toLocaleString('en-IN')}</strong> ({confirmAction.assignedCount} student fee records in {confirmAction.className}).{' '}
+                                    {confirmAction.totalPaidInClass > 0 && (
+                                        <span className="sf-modal-warning">
+                                            Warning: ₹{confirmAction.totalPaidInClass.toLocaleString('en-IN')} has already been paid by students in this class.{' '}
+                                        </span>
+                                    )}
+                                    Delete both the class default and all students&apos; fee records, or remove only the class default template.
+                                </>
+                            )}
 
-                            {confirmAction.kind === 'delete_items_class' &&
-                                `This removes the class-wide default ancillary item fees (₹${confirmAction.totalAmount.toLocaleString('en-IN')}) for ${confirmAction.className}. Existing individual student item records will remain unchanged.`}
+                            {confirmAction.kind === 'delete_items_class' && (
+                                <>
+                                    Class-wide default item fees: <strong>₹{confirmAction.totalAmount.toLocaleString('en-IN')}</strong> ({confirmAction.assignedCount} student item fee records in {confirmAction.className}).{' '}
+                                    {confirmAction.totalPaidInClass > 0 && (
+                                        <span className="sf-modal-warning">
+                                            Warning: ₹{confirmAction.totalPaidInClass.toLocaleString('en-IN')} has already been paid toward item fees in this class.{' '}
+                                        </span>
+                                    )}
+                                    Delete both the class item default and all students&apos; item fee records, or remove only the class default template.
+                                </>
+                            )}
 
                             {confirmAction.kind === 'delete_academic_student' && (
                                 <>
-                                    Custom total: <strong>₹{confirmAction.student.totalAmount.toLocaleString('en-IN')}</strong>.{' '}
+                                    Assigned total: <strong>₹{confirmAction.student.totalAmount.toLocaleString('en-IN')}</strong>.{' '}
                                     {confirmAction.student.amountPaid > 0 && (
                                         <span className="sf-modal-warning">
                                             Warning: ₹{confirmAction.student.amountPaid.toLocaleString('en-IN')} has already been paid by this student.{' '}
                                         </span>
                                     )}
-                                    {confirmAction.classFee
+                                    {confirmAction.student.isCustom && confirmAction.classFee
                                         ? `You can revert this student to the ${confirmAction.className} class default (₹${confirmAction.classFeeTotal.toLocaleString('en-IN')}) or delete their fee record completely.`
-                                        : 'This will delete their custom academic fee record for the current academic year.'}
+                                        : 'This will delete their academic fee record for the current academic year.'}
                                 </>
                             )}
 
                             {confirmAction.kind === 'delete_items_student' && (
                                 <>
-                                    Custom item fees total: <strong>₹{confirmAction.student.totalAmount.toLocaleString('en-IN')}</strong>.{' '}
+                                    Assigned item fees total: <strong>₹{confirmAction.student.totalAmount.toLocaleString('en-IN')}</strong>.{' '}
                                     {confirmAction.student.amountPaid > 0 && (
                                         <span className="sf-modal-warning">
                                             Warning: ₹{confirmAction.student.amountPaid.toLocaleString('en-IN')} has already been paid toward item fees.{' '}
                                         </span>
                                     )}
-                                    {confirmAction.hasClassDefault
+                                    {confirmAction.student.isCustom && confirmAction.hasClassDefault
                                         ? `You can revert this student to the ${confirmAction.className} class item default (₹${confirmAction.classItemTotal.toLocaleString('en-IN')}) or delete their item fee records completely.`
-                                        : 'This will delete their custom ancillary item fee records for the current academic year.'}
+                                        : 'This will delete their ancillary item fee records for the current academic year.'}
                                 </>
                             )}
                         </p>
@@ -1863,8 +2099,24 @@ export function SetFeesPage() {
                                 Cancel
                             </button>
 
-                            {((confirmAction.kind === 'delete_academic_student' && confirmAction.classFee) ||
-                                (confirmAction.kind === 'delete_items_student' && confirmAction.hasClassDefault)) && (
+                            {(confirmAction.kind === 'delete_academic_class' ||
+                                confirmAction.kind === 'delete_items_class') && (
+                                <button
+                                    type="button"
+                                    className="sf-btn-revert"
+                                    onClick={() => executeConfirmAction('default_only')}
+                                    disabled={deleting}
+                                >
+                                    {deleting ? 'Applying...' : 'Delete Default Only'}
+                                </button>
+                            )}
+
+                            {((confirmAction.kind === 'delete_academic_student' &&
+                                confirmAction.student.isCustom &&
+                                confirmAction.classFee) ||
+                                (confirmAction.kind === 'delete_items_student' &&
+                                    confirmAction.student.isCustom &&
+                                    confirmAction.hasClassDefault)) && (
                                 <button
                                     type="button"
                                     className="sf-btn-revert"
@@ -1885,7 +2137,10 @@ export function SetFeesPage() {
                                     ? 'Deleting...'
                                     : confirmAction.kind === 'reset'
                                         ? 'Reset Fields'
-                                        : 'Delete'}
+                                        : confirmAction.kind === 'delete_academic_class' ||
+                                            confirmAction.kind === 'delete_items_class'
+                                            ? 'Delete Class & Students'
+                                            : 'Delete'}
                             </button>
                         </div>
                     </div>

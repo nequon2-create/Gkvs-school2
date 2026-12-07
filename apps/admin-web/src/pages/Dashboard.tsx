@@ -115,31 +115,43 @@ export function Dashboard() {
                 supabase.from('classes').select('*', { count: 'exact', head: true }),
             ]);
 
-            // Fetch fee receipts data (strictly active non-cancelled receipts for current academic year)
+            // Fetch fee receipts data (strictly active non-cancelled receipts for active students in current academic year)
             let receiptsQuery = supabase
                 .from('fee_receipts')
-                .select('amount_paid, amount_pending, receipt_date, is_cancelled')
+                .select('amount_paid, amount_pending, receipt_date, is_cancelled, students!inner(is_active)')
+                .eq('students.is_active', true)
                 .or('is_cancelled.is.null,is_cancelled.eq.false');
 
             if (yearId) {
                 receiptsQuery = receiptsQuery.eq('academic_year_id', yearId);
             }
 
-            const { data: receipts } = await receiptsQuery;
-
-            const totalCollected = receipts?.reduce((sum, r) => sum + (r.amount_paid || 0), 0) || 0;
-
-            // Compute pending fee from student_fees for current academic year
+            // Compute pending fee from student_fees & student_item_fees for active students in current academic year
             let studentFeesQuery = supabase
                 .from('student_fees')
-                .select('amount_pending');
+                .select('amount_pending, students!inner(is_active)')
+                .eq('students.is_active', true);
+
+            let studentItemFeesQuery = supabase
+                .from('student_item_fees')
+                .select('amount_pending, students!inner(is_active)')
+                .eq('students.is_active', true);
 
             if (yearId) {
                 studentFeesQuery = studentFeesQuery.eq('academic_year_id', yearId);
+                studentItemFeesQuery = studentItemFeesQuery.eq('academic_year_id', yearId);
             }
 
-            const { data: studentFeesData } = await studentFeesQuery;
-            const totalPending = studentFeesData?.reduce((sum, sf) => sum + (sf.amount_pending || 0), 0) || 0;
+            const [{ data: receipts }, { data: studentFeesData }, { data: studentItemFeesData }] = await Promise.all([
+                receiptsQuery,
+                studentFeesQuery,
+                studentItemFeesQuery
+            ]);
+
+            const totalCollected = receipts?.reduce((sum, r) => sum + (Number(r.amount_paid) || 0), 0) || 0;
+            const totalAcadPending = studentFeesData?.reduce((sum, sf) => sum + Math.max(0, Number(sf.amount_pending) || 0), 0) || 0;
+            const totalItemPending = studentItemFeesData?.reduce((sum, sif) => sum + Math.max(0, Number(sif.amount_pending) || 0), 0) || 0;
+            const totalPending = totalAcadPending + totalItemPending;
 
             setStats({
                 totalStudents: studentsCount || 0,

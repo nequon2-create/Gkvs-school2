@@ -20,6 +20,8 @@ import {
     type OfficialReceiptData,
     triggerReceiptPrintPortal
 } from '../components/shared/OfficialReceiptSheet';
+import { PrintOptionsModal } from '../components/shared/PrintOptionsModal';
+import { type PrintLayoutSettings } from '../utils/printLayout';
 import './CreateReceiptPage.css';
 
 interface StudentData {
@@ -145,6 +147,8 @@ export function CreateReceiptPage() {
     // Search logic
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState<any[]>([]);
+    const [showPrintOptions, setShowPrintOptions] = useState(false);
+    const [pendingPrintData, setPendingPrintData] = useState<OfficialReceiptData | null>(null);
 
     // Apple-Style Status Alert Modal (Green on success, Red on error)
     const [alertModal, setAlertModal] = useState<{
@@ -450,7 +454,14 @@ export function CreateReceiptPage() {
 
     const triggerPrintDialog = (snapshot: OfficialReceiptData) => {
         setPrintedSnapshot(snapshot);
-        triggerReceiptPrintPortal(220, snapshot);
+        setPendingPrintData(snapshot);
+        setShowPrintOptions(true);
+    };
+
+    const handleConfirmPrint = (settings: PrintLayoutSettings) => {
+        const target = pendingPrintData || printedSnapshot || liveReceiptData;
+        setShowPrintOptions(false);
+        triggerReceiptPrintPortal(80, target, settings);
     };
 
     const handleSaveAndPrint = async () => {
@@ -835,16 +846,6 @@ export function CreateReceiptPage() {
                             <div className="cr-modal-details">{alertModal.details}</div>
                         )}
                         <div className="cr-modal-actions">
-                            {alertModal.type === 'success' && (
-                                <button
-                                    type="button"
-                                    className="cr-modal-print-btn"
-                                    onClick={() => triggerReceiptPrintPortal(0, printedSnapshot || liveReceiptData)}
-                                >
-                                    <Printer size={16} />
-                                    <span>Print Receipt</span>
-                                </button>
-                            )}
                             <button
                                 type="button"
                                 className={`cr-modal-btn ${alertModal.type}`}
@@ -1345,7 +1346,8 @@ export function CreateReceiptPage() {
                         className="cr-preview-print-pill"
                         onClick={() => {
                             setPrintedSnapshot(null);
-                            triggerReceiptPrintPortal(0, liveReceiptData);
+                            setPendingPrintData(liveReceiptData);
+                            setShowPrintOptions(true);
                         }}
                     >
                         <Printer size={14} />
@@ -1360,6 +1362,14 @@ export function CreateReceiptPage() {
 
             {/* Unified Top-Level Body Print Portal */}
             <ReceiptPrintPortal data={printedSnapshot || liveReceiptData} />
+
+            <PrintOptionsModal
+                isOpen={showPrintOptions}
+                docKind="receipt"
+                documentLabel={`Receipt #${(pendingPrintData || printedSnapshot || liveReceiptData).receiptNumber}`}
+                onClose={() => setShowPrintOptions(false)}
+                onPrint={handleConfirmPrint}
+            />
         </div>
     );
 }

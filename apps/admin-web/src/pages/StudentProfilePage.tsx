@@ -10,8 +10,9 @@ import {
     LineChart as WebLineChart,
     Line
 } from 'recharts';
-import { MarksCard } from '../components/marks/MarksCard';
+import { MarksCard, type AdminMarksViewMode } from '../components/marks/MarksCard';
 import { ReceiptViewModal } from '../components/shared/ReceiptViewModal';
+import { getKarnatakaGradeInfoByPercent, buildKarnatakaMarksheets, compareKarnatakaExams } from '../utils/karnatakaBoard';
 import {
     FileText,
     ReceiptText,
@@ -25,7 +26,8 @@ import {
     ChevronDown,
     ChevronUp,
     AlertTriangle,
-    CheckCircle2
+    CheckCircle2,
+    Trash2
 } from 'lucide-react';
 import './StudentProfilePage.css';
 
@@ -136,6 +138,7 @@ export function StudentProfilePage() {
     });
 
     const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
+    const [marksCardViewMode, setMarksCardViewMode] = useState<AdminMarksViewMode>('exam');
 
     useEffect(() => {
         if (id) {
@@ -240,7 +243,8 @@ export function StudentProfilePage() {
                 .from('marks')
                 .select(`
           *,
-          exams (exam_name, exam_date)
+          subjects (subject_name),
+          exams (exam_name, exam_type, exam_date)
         `)
                 .eq('student_id', studentId)
                 .order('created_at', { ascending: false });
@@ -295,14 +299,19 @@ export function StudentProfilePage() {
 
     const getDatesForCurrentWeek = () => {
         const today = new Date();
-        const day = today.getDay(); // 0 is Sunday, 1 is Monday, etc.
-        const diff = today.getDate() - day + (day === 0 ? -6 : 1);
-        const monday = new Date(today.setDate(diff));
+        const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const day = base.getDay(); // 0 is Sunday, 1 is Monday, etc.
+        const diff = base.getDate() - day + (day === 0 ? -6 : 1);
+        const monday = new Date(base);
+        monday.setDate(diff);
         const dates = [];
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 7; i++) {
             const d = new Date(monday);
             d.setDate(monday.getDate() + i);
-            dates.push(d.toISOString().split('T')[0]);
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            dates.push(`${yyyy}-${mm}-${dd}`);
         }
         return dates;
     };
@@ -310,8 +319,8 @@ export function StudentProfilePage() {
     const getWeeklyAttendanceStatus = () => {
         const weekDates = getDatesForCurrentWeek();
         return weekDates.map((dateStr, index) => {
-            const dayName = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][index];
-            const record = attendance.find(a => a.date === dateStr);
+            const dayName = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][index];
+            const record = attendance.find(a => String(a.date || '').slice(0, 10) === dateStr);
             return {
                 day: dayName,
                 date: dateStr,
@@ -700,18 +709,32 @@ export function StudentProfilePage() {
 
             {/* Marks Cards */}
             {
-                marks.length > 0 && (
+                marks.length > 0 && (() => {
+                    const { sa2Marksheet: profileSa2 } = buildKarnatakaMarksheets(
+                        marks.map((m: any) => ({
+                            id: m.id,
+                            subject_id: m.subject_id,
+                            subject_name: m.subjects?.subject_name || m.subject_id || 'Subject',
+                            marks_obtained: Number(m.marks_obtained) || 0,
+                            max_marks: Number(m.max_marks) > 0 ? Number(m.max_marks) : 100,
+                            exam_name: m.exams?.exam_name || '',
+                            exam_type: m.exams?.exam_type || '',
+                        }))
+                    );
+                    return (
                     <div style={{ padding: '0 20px' }}>
-                        <h3
-                            style={{
-                                fontSize: '18px',
-                                fontWeight: '700',
-                                color: '#fff',
-                                marginBottom: '12px',
-                            }}
-                        >
-                            Recent Exam Results
-                        </h3>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+                            <h3
+                                style={{
+                                    fontSize: '18px',
+                                    fontWeight: '700',
+                                    color: '#fff',
+                                    margin: 0,
+                                }}
+                            >
+                                Recent Exam Results
+                            </h3>
+                        </div>
 
                         {(() => {
                             const examGroups = new Map();
@@ -730,67 +753,168 @@ export function StudentProfilePage() {
                                 group.totalMax += m.max_marks || 100;
                             });
 
-                            return Array.from(examGroups.values()).map((group) => {
-                                const percentage = group.totalMax > 0 ? Math.round((group.totalObtained / group.totalMax) * 100) : 0;
-                                const grade = percentage >= 90 ? 'A+' : percentage >= 80 ? 'A' : percentage >= 70 ? 'B+' : percentage >= 60 ? 'B' : percentage >= 50 ? 'C' : percentage >= 40 ? 'D' : 'F';
+                            return (
+                                <>
+                                    {Array.from(examGroups.values())
+                                        .sort(compareKarnatakaExams)
+                                        .map((group) => {
+                                        const percentage = group.totalMax > 0 ? Math.round((group.totalObtained / group.totalMax) * 100) : 0;
+                                        const gradeInfo = getKarnatakaGradeInfoByPercent(percentage);
+                                        const grade = gradeInfo.grade;
 
-                                return (
-                                    <div
-                                        key={group.exam_id}
-                                        onClick={() => setSelectedExamId(group.exam_id)}
-                                        style={{
-                                            background: '#fff',
-                                            borderRadius: '16px',
-                                            padding: '24px',
-                                            marginBottom: '12px',
-                                            boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                                            display: 'flex',
-                                            justifyContent: 'space-between',
-                                            alignItems: 'center',
-                                            cursor: 'pointer',
-                                            transition: 'transform 0.2s',
-                                        }}
-                                    >
-                                        <div style={{ flex: 1 }}>
-                                            <div style={{ fontSize: '18px', fontWeight: '800', color: '#1D1D1F', marginBottom: '4px' }}>
-                                                {group.exam_name}
-                                            </div>
-                                            <div style={{ fontSize: '14px', color: '#8E8E8E', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                📅 {new Date(group.exam_date || '').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                                <span style={{ color: '#0071E3', fontWeight: '700' }}>[ View Details → ]</span>
-                                            </div>
-                                        </div>
-                                        <div style={{ textAlign: 'right' }}>
-                                            <div style={{ fontSize: '28px', fontWeight: '800', color: '#0071E3' }}>
-                                                {percentage}%
-                                            </div>
+                                        return (
                                             <div
+                                                key={group.exam_id}
+                                                onClick={() => {
+                                                    setMarksCardViewMode('exam');
+                                                    setSelectedExamId(group.exam_id);
+                                                }}
                                                 style={{
-                                                    display: 'inline-block',
-                                                    padding: '4px 12px',
-                                                    background:
-                                                        grade === 'A+' || grade === 'A'
-                                                            ? '#30D158'
-                                                            : grade === 'F'
-                                                                ? '#FF453A'
-                                                                : '#FF9800',
-                                                    borderRadius: '12px',
-                                                    color: '#fff',
-                                                    fontSize: '12px',
-                                                    fontWeight: '700',
-                                                    marginTop: '4px',
-                                                    textTransform: 'uppercase'
+                                                    background: '#fff',
+                                                    borderRadius: '16px',
+                                                    padding: '24px',
+                                                    marginBottom: '12px',
+                                                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    alignItems: 'center',
+                                                    cursor: 'pointer',
+                                                    transition: 'transform 0.2s',
                                                 }}
                                             >
-                                                Grade {grade}
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{ fontSize: '18px', fontWeight: '800', color: '#1D1D1F', marginBottom: '4px' }}>
+                                                        {group.exam_name}
+                                                    </div>
+                                                    <div style={{ fontSize: '14px', color: '#8E8E8E', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                        📅 {new Date(group.exam_date || '').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                        <span>• {group.totalObtained} / {group.totalMax}</span>
+                                                        <span style={{ color: '#0071E3', fontWeight: '700' }}>[ View / Edit → ]</span>
+                                                    </div>
+                                                </div>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                                                    <div style={{ textAlign: 'right' }}>
+                                                        <div style={{ fontSize: '28px', fontWeight: '800', color: '#0071E3' }}>
+                                                            {percentage}%
+                                                        </div>
+                                                        <div
+                                                            style={{
+                                                                display: 'inline-block',
+                                                                padding: '4px 12px',
+                                                                background: gradeInfo.bg,
+                                                                borderRadius: '12px',
+                                                                color: gradeInfo.text,
+                                                                fontSize: '12px',
+                                                                fontWeight: '700',
+                                                                marginTop: '4px',
+                                                                textTransform: 'uppercase'
+                                                            }}
+                                                        >
+                                                            Grade {grade}
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        title={`Delete ${group.exam_name} marks`}
+                                                        onClick={async (e) => {
+                                                            e.stopPropagation();
+                                                            if (!student) return;
+                                                            if (!window.confirm(`Delete all "${group.exam_name}" marks for ${student.full_name}?`)) return;
+                                                            const { error } = await supabase
+                                                                .from('marks')
+                                                                .delete()
+                                                                .eq('student_id', student.id)
+                                                                .eq('exam_id', group.exam_id);
+                                                            if (error) {
+                                                                alert('Failed to delete marks.');
+                                                                return;
+                                                            }
+                                                            const { count } = await supabase
+                                                                .from('marks')
+                                                                .select('id', { count: 'exact', head: true })
+                                                                .eq('exam_id', group.exam_id);
+                                                            if (count === 0) {
+                                                                await supabase.from('exams').delete().eq('id', group.exam_id);
+                                                            }
+                                                            await fetchMarks(student.id);
+                                                        }}
+                                                        style={{
+                                                            background: '#FEF2F2',
+                                                            border: '1px solid #FECACA',
+                                                            color: '#DC2626',
+                                                            borderRadius: '10px',
+                                                            padding: '10px',
+                                                            cursor: 'pointer',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                        }}
+                                                    >
+                                                        <Trash2 size={18} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+
+                                    {/* Separate Annual Marks Card (generated once SA2 marks exist) */}
+                                    {profileSa2 && (
+                                        <div
+                                            onClick={() => {
+                                                setMarksCardViewMode('annual');
+                                                setSelectedExamId(marks[0].exam_id);
+                                            }}
+                                            style={{
+                                                background: '#ECFDF5',
+                                                borderRadius: '16px',
+                                                padding: '24px',
+                                                marginBottom: '12px',
+                                                border: '1.5px solid #A7F3D0',
+                                                boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                                                display: 'flex',
+                                                justifyContent: 'space-between',
+                                                alignItems: 'center',
+                                                cursor: 'pointer',
+                                                transition: 'transform 0.2s',
+                                            }}
+                                        >
+                                            <div style={{ flex: 1 }}>
+                                                <div style={{ fontSize: '18px', fontWeight: '800', color: '#065F46', marginBottom: '4px' }}>
+                                                    Annual Marks Card
+                                                </div>
+                                                <div style={{ fontSize: '14px', color: '#047857', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    Total Final Marks: {profileSa2.grandTotal} / {profileSa2.grandMax}
+                                                    <span style={{ color: '#059669', fontWeight: '700' }}>[ View Card → ]</span>
+                                                </div>
+                                            </div>
+                                            <div style={{ textAlign: 'right' }}>
+                                                <div style={{ fontSize: '28px', fontWeight: '800', color: '#059669' }}>
+                                                    {profileSa2.percentage}%
+                                                </div>
+                                                <div
+                                                    style={{
+                                                        display: 'inline-block',
+                                                        padding: '4px 12px',
+                                                        background: profileSa2.gradeInfo.bg,
+                                                        borderRadius: '12px',
+                                                        color: profileSa2.gradeInfo.text,
+                                                        fontSize: '12px',
+                                                        fontWeight: '700',
+                                                        marginTop: '4px',
+                                                        textTransform: 'uppercase',
+                                                    }}
+                                                >
+                                                    Grade {profileSa2.gradeInfo.grade}
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                );
-                            });
+                                    )}
+                                </>
+                            );
                         })()}
                     </div>
-                )
+                    );
+                })()
             }
 
             {/* Account Credentials Section (Admin View) */}
@@ -1570,7 +1694,12 @@ export function StudentProfilePage() {
                 <MarksCard
                     studentId={student.id}
                     examId={selectedExamId}
-                    onClose={() => setSelectedExamId(null)}
+                    initialViewMode={marksCardViewMode}
+                    onClose={() => {
+                        setSelectedExamId(null);
+                        setMarksCardViewMode('exam');
+                    }}
+                    onUpdate={() => fetchMarks(student.id)}
                 />
             )}
             </div>

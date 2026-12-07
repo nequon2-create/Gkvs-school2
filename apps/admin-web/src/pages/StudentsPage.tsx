@@ -36,15 +36,13 @@ export function StudentsPage() {
     };
 
     const handleEdit = (student: StudentListItem) => {
-        // TODO: Navigate to edit student page
-        console.log('Edit student:', student);
-        alert(`Edit profile for ${student.full_name} (Coming soon!)`);
+        navigate(`/students/${student.id}/edit`);
     };
 
     const handleDelete = async (student: StudentListItem) => {
         const success = await deleteStudent(student.id);
         if (success) {
-            alert(`${student.full_name} deleted successfully`);
+            alert(`${student.full_name} deleted permanently`);
         }
     };
 

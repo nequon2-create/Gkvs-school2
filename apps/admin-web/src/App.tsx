@@ -12,6 +12,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m
 const AcademicYearsPage = lazy(() => import('./pages/AcademicYearsPage').then(m => ({ default: m.AcademicYearsPage })));
 const CreateProfilePage = lazy(() => import('./pages/CreateProfilePage').then(m => ({ default: m.CreateProfilePage })));
 const ClassesPage = lazy(() => import('./pages/ClassesPage').then(m => ({ default: m.ClassesPage })));
+const SubjectsPage = lazy(() => import('./pages/SubjectsPage').then(m => ({ default: m.SubjectsPage })));
 const StudentsPage = lazy(() => import('./pages/StudentsPage').then(m => ({ default: m.StudentsPage })));
 const TeachersPage = lazy(() => import('./pages/TeachersPage').then(m => ({ default: m.TeachersPage })));
 const AttendancePage = lazy(() => import('./pages/AttendancePage').then(m => ({ default: m.AttendancePage })));
@@ -113,6 +114,7 @@ function App() {
               <Route path="/academic-years" element={<AcademicYearsPage />} />
               <Route path="/create-profile" element={<CreateProfilePage />} />
               <Route path="/classes" element={<ClassesPage />} />
+              <Route path="/subjects" element={<SubjectsPage />} />
               <Route path="/students" element={<StudentsPage />} />
               <Route path="/students/:id" element={<StudentProfilePage />} />
               <Route path="/students/:id/edit" element={<EditStudentProfilePage />} />

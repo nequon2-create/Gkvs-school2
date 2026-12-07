@@ -62,8 +62,7 @@ export function TeachersPage() {
     };
 
     const handleEdit = (teacher: TeacherListItem) => {
-        console.log('Edit teacher:', teacher);
-        alert(`Edit profile for ${teacher.full_name} (Coming soon!)`);
+        navigate(`/teachers/${teacher.id}/edit`);
     };
 
     const handleDelete = async (teacher: TeacherListItem) => {

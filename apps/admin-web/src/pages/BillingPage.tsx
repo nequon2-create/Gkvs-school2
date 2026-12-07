@@ -45,27 +45,35 @@ export function BillingPage() {
             const yearName = currentYear?.year_name || 'Current Session';
 
             if (yearId) {
-                // Non-cancelled receipts sum
-                const { data: receipts } = await supabase
-                    .from('fee_receipts')
-                    .select('amount_paid, is_cancelled')
-                    .eq('academic_year_id', yearId)
-                    .or('is_cancelled.is.null,is_cancelled.eq.false');
+                // Non-cancelled receipts sum for active students (Academic + 5 Items)
+                const [{ data: receipts }, { data: studentFees }, { data: studentItemFees }] = await Promise.all([
+                    supabase
+                        .from('fee_receipts')
+                        .select('amount_paid, is_cancelled, students!inner(is_active)')
+                        .eq('academic_year_id', yearId)
+                        .eq('students.is_active', true)
+                        .or('is_cancelled.is.null,is_cancelled.eq.false'),
+                    supabase
+                        .from('student_fees')
+                        .select('amount_pending, students!inner(is_active)')
+                        .eq('academic_year_id', yearId)
+                        .eq('students.is_active', true),
+                    supabase
+                        .from('student_item_fees')
+                        .select('amount_pending, students!inner(is_active)')
+                        .eq('academic_year_id', yearId)
+                        .eq('students.is_active', true)
+                ]);
 
                 const collected = receipts?.reduce((acc, r) => acc + (Number(r.amount_paid) || 0), 0) || 0;
                 const count = receipts?.length || 0;
 
-                // Pending balance sum from student_fees
-                const { data: studentFees } = await supabase
-                    .from('student_fees')
-                    .select('amount_pending')
-                    .eq('academic_year_id', yearId);
-
-                const pending = studentFees?.reduce((acc, sf) => acc + (Number(sf.amount_pending) || 0), 0) || 0;
+                const acadPending = studentFees?.reduce((acc, sf) => acc + Math.max(0, Number(sf.amount_pending) || 0), 0) || 0;
+                const itemPending = studentItemFees?.reduce((acc, sif) => acc + Math.max(0, Number(sif.amount_pending) || 0), 0) || 0;
 
                 setStats({
                     totalCollected: collected,
-                    totalPending: pending,
+                    totalPending: acadPending + itemPending,
                     receiptCount: count,
                     activeYearName: yearName
                 });

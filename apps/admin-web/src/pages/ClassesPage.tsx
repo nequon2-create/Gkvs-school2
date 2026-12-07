@@ -145,6 +145,7 @@ export function ClassesPage() {
                 .from('students')
                 .select('id')
                 .eq('registration_number', searchQuery.trim())
+                .eq('is_active', true)
                 .single();
 
             if (data) {
@@ -280,9 +281,27 @@ export function ClassesPage() {
     // Main Classes Grid View
     return (
         <div style={{ padding: '32px' }}>
-            <h1 style={{ fontSize: '40px', fontWeight: '700', color: '#1D1D1F', marginBottom: '32px' }}>
-                All Classes
-            </h1>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px', gap: '16px', flexWrap: 'wrap' }}>
+                <h1 style={{ fontSize: '40px', fontWeight: '700', color: '#1D1D1F', margin: 0 }}>
+                    All Classes
+                </h1>
+                <button
+                    onClick={() => navigate('/subjects')}
+                    style={{
+                        background: '#0071E3',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: '12px',
+                        padding: '12px 20px',
+                        fontSize: '15px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                        boxShadow: '0 4px 12px rgba(0, 113, 227, 0.2)',
+                    }}
+                >
+                    📚 Manage Subjects
+                </button>
+            </div>
 
             {/* BIG SEARCH BAR */}
             <div style={{ marginBottom: '48px' }}>

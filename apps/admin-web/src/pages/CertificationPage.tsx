@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
-import { buildStudentDocumentTitle, printWithDocumentTitle } from '../utils/printDocumentTitle';
+import { buildStudentDocumentTitle } from '../utils/printDocumentTitle';
+import { executePrintWithLayout, type PrintLayoutSettings } from '../utils/printLayout';
+import { PrintOptionsModal } from '../components/shared/PrintOptionsModal';
 import {
     Trophy,
     GraduationCap,
@@ -133,6 +135,7 @@ export function CertificationPage() {
     });
 
     const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+    const [showPrintOptions, setShowPrintOptions] = useState(false);
 
     const showToast = (type: 'success' | 'error', message: string) => {
         setToast({ type, message });
@@ -164,6 +167,7 @@ export function CertificationPage() {
                         classes ( id, class_name, section ),
                         academic_years ( id, year_name, is_current )
                     `)
+                    .eq('is_active', true)
                     .order('full_name', { ascending: true })
             ]);
 
@@ -252,13 +256,22 @@ export function CertificationPage() {
             showToast('error', 'Please select or enter a Student Name first.');
             return;
         }
+        setShowPrintOptions(true);
+    };
+
+    const handleConfirmPrint = (settings: PrintLayoutSettings) => {
         const tplMeta = CERTIFICATE_TEMPLATES.find(t => t.id === selectedType);
         const docTitle = buildStudentDocumentTitle(
             tplMeta?.title || 'Certificate',
             form.studentName,
             form.certificateNo
         );
-        printWithDocumentTitle(docTitle);
+        setShowPrintOptions(false);
+        executePrintWithLayout({
+            docKind: 'certificate',
+            title: docTitle,
+            settings,
+        });
     };
 
     const updateField = <K extends keyof CertificateForm>(key: K, value: CertificateForm[K]) => {
@@ -738,6 +751,14 @@ export function CertificationPage() {
                     </div>
                 </main>
             </div>
+
+            <PrintOptionsModal
+                isOpen={showPrintOptions}
+                docKind="certificate"
+                documentLabel={CERTIFICATE_TEMPLATES.find(t => t.id === selectedType)?.title || 'Certificate'}
+                onClose={() => setShowPrintOptions(false)}
+                onPrint={handleConfirmPrint}
+            />
         </div>
     );
 }

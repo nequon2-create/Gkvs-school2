@@ -271,7 +271,7 @@ export function FeeReportsPage() {
                             section
                         )
                     `)
-                    .eq('academic_year_id', currentYearId)
+                    .or(`academic_year_id.eq.${currentYearId},academic_year_id.is.null`)
                     .eq('is_active', true),
                 supabase
                     .from('student_fees')
@@ -303,11 +303,13 @@ export function FeeReportsPage() {
 
             const rawReceipts = receiptsRes.data || [];
 
-            // Build Academic & Item receipt lists
+            // Build Academic & Item receipt lists and compute paid totals strictly from active (non-cancelled) receipts
             const acadRecs: FeeReceiptRecord[] = [];
             const itemRecs: FeeReceiptRecord[] = [];
             const latestAcademicPaymentMap = new Map<string, string>();
             const latestItemPaymentMap = new Map<string, string>();
+            const academicPaidByStudent = new Map<string, number>();
+            const itemPaidByKey = new Map<string, number>();
 
             rawReceipts.forEach((r: any) => {
                 const st = studentMap.get(r.student_id);
@@ -344,14 +346,21 @@ export function FeeReportsPage() {
                     itemRecs.push(normalized);
                     if (!r.is_cancelled && r.student_id && r.item_type) {
                         const key = `${r.student_id}_${r.item_type}`;
+                        itemPaidByKey.set(key, (itemPaidByKey.get(key) || 0) + normalized.amount_paid);
                         if (!latestItemPaymentMap.has(key)) {
                             latestItemPaymentMap.set(key, r.receipt_date);
                         }
                     }
                 } else {
                     acadRecs.push(normalized);
-                    if (!r.is_cancelled && r.student_id && !latestAcademicPaymentMap.has(r.student_id)) {
-                        latestAcademicPaymentMap.set(r.student_id, r.receipt_date);
+                    if (!r.is_cancelled && r.student_id) {
+                        academicPaidByStudent.set(
+                            r.student_id,
+                            (academicPaidByStudent.get(r.student_id) || 0) + normalized.amount_paid
+                        );
+                        if (!latestAcademicPaymentMap.has(r.student_id)) {
+                            latestAcademicPaymentMap.set(r.student_id, r.receipt_date);
+                        }
                     }
                 }
             });
@@ -363,14 +372,12 @@ export function FeeReportsPage() {
             setAcademicReceipts(acadRecs);
             setItemReceipts(itemRecs);
 
-            // Map Academic Student Ledger
+            // Map Academic Student Ledger (strictly derive paid/pending from non-cancelled academic receipts)
             const mappedStudents: StudentFeeDetail[] = studentsList.map((s: any) => {
                 const feeRecord = feesMap.get(s.id) || null;
                 const total = Number(feeRecord?.total_amount) || 0;
-                const paid = Number(feeRecord?.amount_paid) || 0;
-                const pending = feeRecord?.amount_pending !== undefined && feeRecord?.amount_pending !== null
-                    ? Number(feeRecord.amount_pending)
-                    : Math.max(0, total - paid);
+                const paid = academicPaidByStudent.get(s.id) || 0;
+                const pending = Math.max(0, total - paid);
 
                 return {
                     student_id: s.id,
@@ -394,13 +401,16 @@ export function FeeReportsPage() {
             mappedStudents.sort((a, b) => a.full_name.localeCompare(b.full_name));
             setStudents(mappedStudents);
 
-            // Map Item Student Ledger
+            // Map Item Student Ledger (strictly derive paid/pending from non-cancelled item receipts)
             const mappedItems: ItemFeeStudentDetail[] = [];
             (itemFeesRes.data || []).forEach((row: any) => {
                 const student = studentMap.get(row.student_id);
                 if (!student) return;
                 const meta = ANCILLARY_ITEMS.find(m => m.key === row.item_type);
                 const dateKey = `${row.student_id}_${row.item_type}`;
+                const total = Number(row.amount_total) || 0;
+                const paid = itemPaidByKey.get(dateKey) || 0;
+                const pending = Math.max(0, total - paid);
 
                 mappedItems.push({
                     student_id: student.id,
@@ -413,9 +423,9 @@ export function FeeReportsPage() {
                     class_id: student.classes?.id,
                     item_type: row.item_type,
                     item_label: meta?.label || row.item_type,
-                    amount_total: Number(row.amount_total) || 0,
-                    amount_paid: Number(row.amount_paid) || 0,
-                    amount_pending: Number(row.amount_pending) || 0,
+                    amount_total: total,
+                    amount_paid: paid,
+                    amount_pending: pending,
                     last_payment_date: latestItemPaymentMap.get(dateKey) || null,
                     updated_at: row.updated_at || row.created_at || null
                 });
