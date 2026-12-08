@@ -40,19 +40,6 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
     const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
     const [fetchingStudents, setFetchingStudents] = useState(false);
 
-    useEffect(() => {
-        if (selectedClassId) {
-            fetchClassStudents(selectedClassId);
-            fetchClassSubjects(selectedClassId);
-        } else {
-            setClassStudents([]);
-            setSelectedStudentIds([]);
-            setAllSubjects([]);
-            setSubjects([]);
-            setSelectedSubject('');
-        }
-    }, [selectedClassId]);
-
     const fetchClassSubjects = async (classId: string) => {
         try {
             const { data: subjs, error } = await supabase
@@ -104,10 +91,6 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
         }
     };
 
-    useEffect(() => {
-        fetchData();
-    }, [user]);
-
     const fetchData = async () => {
         // Fetch all active classes
         const { data } = await supabase
@@ -143,6 +126,29 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
 
         setLoading(false);
     };
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            if (selectedClassId) {
+                void fetchClassStudents(selectedClassId);
+                void fetchClassSubjects(selectedClassId);
+            } else {
+                setClassStudents([]);
+                setSelectedStudentIds([]);
+                setAllSubjects([]);
+                setSubjects([]);
+                setSelectedSubject('');
+            }
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [selectedClassId]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void fetchData();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [user]);
 
     const pickImage = async () => {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();

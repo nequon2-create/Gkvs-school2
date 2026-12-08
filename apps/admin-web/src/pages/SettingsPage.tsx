@@ -8,9 +8,6 @@ import { ManageCalendarModal } from '../components/settings/ManageCalendarModal'
 
 interface StorageUsage {
     database: { used: number; total: number; percentage: number };
-    ram: { used: number; total: number; percentage: number };
-    egress: { used: number; total: number; percentage: number };
-    cachedEgress: { used: number; total: number; percentage: number };
     fileStorage: { used: number; total: number; percentage: number };
 }
 
@@ -19,11 +16,8 @@ export function SettingsPage() {
     const [darkMode, setDarkMode] = useState(false);
     const [user, setUser] = useState<any>(null);
     const [storageUsage, setStorageUsage] = useState<StorageUsage>({
-        database: { used: 450, total: 500, percentage: 90 },
-        ram: { used: 120, total: 500, percentage: 24 },
-        egress: { used: 4.5, total: 5, percentage: 90 },
-        cachedEgress: { used: 2, total: 5, percentage: 40 },
-        fileStorage: { used: 0.3, total: 1, percentage: 30 },
+        database: { used: 0, total: 500, percentage: 0 },
+        fileStorage: { used: 0, total: 1024, percentage: 0 },
     });
     const [emailNotifications, setEmailNotifications] = useState(true);
     const [absenceAlerts, setAbsenceAlerts] = useState(true);
@@ -118,9 +112,6 @@ export function SettingsPage() {
                     total: 500,
                     percentage: Math.round(dbPercentage),
                 },
-                ram: { used: 120, total: 500, percentage: 24 },
-                egress: { used: 4.5, total: 5, percentage: 90 },
-                cachedEgress: { used: 2, total: 5, percentage: 40 },
                 fileStorage: {
                     used: Math.round(totalFileSize),
                     total: 1024,
@@ -146,8 +137,34 @@ export function SettingsPage() {
         try {
             setExportingData(true);
 
-            const { data: students } = await supabase.from('students').select('*');
-            const { data: teachers } = await supabase.from('teachers').select('*');
+            const fetchAllRows = async (table: 'students' | 'teachers', columns: string) => {
+                const pageSize = 500;
+                const allRows: any[] = [];
+                let from = 0;
+                while (true) {
+                    const { data, error } = await supabase
+                        .from(table)
+                        .select(columns)
+                        .range(from, from + pageSize - 1);
+                    if (error) throw error;
+                    if (!data || data.length === 0) break;
+                    allRows.push(...data);
+                    if (data.length < pageSize) break;
+                    from += pageSize;
+                }
+                return allRows;
+            };
+
+            const [students, teachers] = await Promise.all([
+                fetchAllRows(
+                    'students',
+                    'id,registration_number,full_name,date_of_birth,gender,class_id,section,roll_number,parent_name,parent_phone,parent_email,address,academic_year_id,is_active,login_id,created_at'
+                ),
+                fetchAllRows(
+                    'teachers',
+                    'id,registration_number,full_name,phone,email,subjects,doj,qualification,gender,date_of_birth,address,login_id,created_at'
+                ),
+            ]);
 
             let csvContent = "data:text/csv;charset=utf-8,";
 
@@ -596,7 +613,7 @@ export function SettingsPage() {
                     </div>
 
                     <StorageBar
-                        label="📊 Database Size"
+                        label="📊 Estimated Database Records"
                         used={storageUsage.database.used}
                         total={storageUsage.database.total}
                         unit="MB"
@@ -604,31 +621,7 @@ export function SettingsPage() {
                     />
 
                     <StorageBar
-                        label="🧠 RAM Usage"
-                        used={storageUsage.ram.used}
-                        total={storageUsage.ram.total}
-                        unit="MB"
-                        percentage={storageUsage.ram.percentage}
-                    />
-
-                    <StorageBar
-                        label="📤 Egress Bandwidth"
-                        used={storageUsage.egress.used}
-                        total={storageUsage.egress.total}
-                        unit="GB"
-                        percentage={storageUsage.egress.percentage}
-                    />
-
-                    <StorageBar
-                        label="⚡ Cached Egress"
-                        used={storageUsage.cachedEgress.used}
-                        total={storageUsage.cachedEgress.total}
-                        unit="GB"
-                        percentage={storageUsage.cachedEgress.percentage}
-                    />
-
-                    <StorageBar
-                        label="📁 File Storage"
+                        label="📁 File Storage (Estimated)"
                         used={storageUsage.fileStorage.used}
                         total={storageUsage.fileStorage.total}
                         unit="MB"

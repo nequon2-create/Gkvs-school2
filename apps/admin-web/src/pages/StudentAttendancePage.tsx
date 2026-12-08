@@ -22,32 +22,23 @@ export function StudentAttendancePage() {
     const fetchClasses = async () => {
         setLoading(true);
         try {
-            const { data, error } = await supabase
-                .from('classes')
-                .select('id, class_name, section')
-                .order('numeric_value', { ascending: true })
-                .order('class_name', { ascending: true });
-            if (error) throw error;
-
-            // Fetch current academic year
             const { data: currentYear } = await supabase
                 .from('academic_years')
                 .select('id')
                 .eq('is_current', true)
-                .single();
+                .maybeSingle();
 
-            // Get student counts per class
-            const classesWithCounts = await Promise.all(
-                (data || []).map(async (cls) => {
-                    const { count } = await supabase
-                        .from('students')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('class_id', cls.id)
-                        .eq('academic_year_id', currentYear?.id)
-                        .eq('is_active', true);
-                    return { ...cls, _count: count || 0 };
-                })
-            );
+            const { data, error } = await supabase.rpc('get_class_attendance_counts', {
+                p_academic_year_id: currentYear?.id || null,
+            });
+            if (error) throw error;
+
+            const classesWithCounts: ClassItem[] = (data || []).map((row: any) => ({
+                id: row.class_id,
+                class_name: row.class_name,
+                section: row.section,
+                _count: Number(row.student_count) || 0,
+            }));
             setClasses(classesWithCounts);
         } catch (err) {
             console.error('Error fetching classes:', err);

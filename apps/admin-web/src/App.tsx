@@ -3,10 +3,10 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { PhotoLightboxProvider } from './context/PhotoLightboxContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 // Lazy-load all pages so the browser only downloads the code for the page being visited
 const LoginPage = lazy(() => import('./pages/auth/LoginPage').then(m => ({ default: m.LoginPage })));
-const SignUpPage = lazy(() => import('./pages/auth/SignUpPage').then(m => ({ default: m.SignUpPage })));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage').then(m => ({ default: m.ForgotPasswordPage })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
 const AcademicYearsPage = lazy(() => import('./pages/AcademicYearsPage').then(m => ({ default: m.AcademicYearsPage })));
@@ -40,11 +40,6 @@ const FeeReportsPage = lazy(() => import('./pages/FeeReportsPage').then(m => ({ 
 const DashboardRouteLayout = lazy(() => import('./components/layouts/DashboardRouteLayout').then(m => ({ default: m.DashboardRouteLayout })));
 const PromotionsPage = lazy(() => import('./pages/PromotionsPage').then(m => ({ default: m.PromotionsPage })));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage').then(m => ({ default: m.LeaderboardPage })));
-
-// Mobile App Pages
-const RoleSelectionPage = lazy(() => import('./pages/mobile/RoleSelectionPage').then(m => ({ default: m.RoleSelectionPage })));
-const MobileLoginPage = lazy(() => import('./pages/mobile/MobileLoginPage').then(m => ({ default: m.MobileLoginPage })));
-const ParentHomePage = lazy(() => import('./pages/mobile/parent/ParentHomePage').then(m => ({ default: m.ParentHomePage })));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
@@ -88,19 +83,15 @@ const NotFoundPage = () => (
 
 function App() {
   return (
-    <AuthProvider>
-      <PhotoLightboxProvider>
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignUpPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-
-            {/* New Mobile App Routes */}
-            <Route path="/mobile" element={<RoleSelectionPage />} />
-            <Route path="/mobile/login/:role" element={<MobileLoginPage />} />
-            <Route path="/mobile/parent/home" element={<ParentHomePage />} />
+    <ErrorBoundary>
+      <AuthProvider>
+        <PhotoLightboxProvider>
+          <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<Navigate to="/login" replace />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
             {/* Protected Routes with Sidebar Layout */}
             <Route
@@ -149,6 +140,7 @@ function App() {
       </BrowserRouter>
     </PhotoLightboxProvider>
   </AuthProvider>
+    </ErrorBoundary>
   );
 }
 

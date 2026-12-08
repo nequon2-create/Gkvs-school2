@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, Dimensions, Platform, TouchableOpacity, Modal, Image
+    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, Platform, TouchableOpacity, Modal, Image
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,7 +32,7 @@ export default function ParentEventsScreen() {
     const [selectedDate, setSelectedDate] = useState<string>(getTodayString());
     const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
 
-    const fetchEvents = async () => {
+    const fetchEvents = useCallback(async () => {
         try {
             // Fetch all Events for the calendar grid
             const { data } = await supabase
@@ -46,15 +46,18 @@ export default function ParentEventsScreen() {
             setLoading(false);
             setRefreshing(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
-        fetchEvents();
-    }, []);
+        const timer = setTimeout(() => {
+            void fetchEvents();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [fetchEvents]);
 
     const onRefresh = () => {
         setRefreshing(true);
-        fetchEvents();
+        void fetchEvents();
     };
 
     // Filter events for the selected date

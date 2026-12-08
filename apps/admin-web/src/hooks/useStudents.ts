@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { fetchAllPaginated } from '../utils/supabasePagination';
 import type { StudentListItem, FilterOptions } from '../types/list.types';
 
 interface UseStudentsReturn {
@@ -28,31 +29,43 @@ export function useStudents(): UseStudentsReturn {
 
             console.log('📚 Fetching students from database...');
 
-            let query = supabase
-                .from('students')
-                .select(`
-                    *,
-                    classes (
+            const data = await fetchAllPaginated<any>((from, to) =>
+                supabase
+                    .from('students')
+                    .select(`
                         id,
-                        class_name,
-                        section
-                    ),
-                    academic_years (
-                        id,
-                        year_name
-                    )
-                `)
-                .order('full_name', { ascending: true });
+                        registration_number,
+                        full_name,
+                        date_of_birth,
+                        gender,
+                        class_id,
+                        section,
+                        roll_number,
+                        photo_url,
+                        parent_name,
+                        parent_phone,
+                        parent_email,
+                        address,
+                        academic_year_id,
+                        is_active,
+                        login_id,
+                        created_at,
+                        classes (
+                            id,
+                            class_name,
+                            section
+                        ),
+                        academic_years (
+                            id,
+                            year_name
+                        )
+                    `)
+                    .order('full_name', { ascending: true })
+                    .range(from, to)
+            );
 
-            const { data, error: fetchError } = await query;
-
-            if (fetchError) {
-                console.error('❌ Error fetching students:', fetchError);
-                throw fetchError;
-            }
-
-            console.log(`✅ Fetched ${data?.length || 0} students`);
-            setAllStudents(data || []);
+            console.log(`✅ Fetched ${data.length} students`);
+            setAllStudents(data as StudentListItem[]);
         } catch (err: any) {
             const errorMessage = err.message || 'Failed to fetch students';
             setError(errorMessage);

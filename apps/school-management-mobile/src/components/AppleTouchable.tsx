@@ -61,13 +61,13 @@ export const AppleTouchable: React.FC<AppleTouchableProps> = ({
   const handlePressIn = (event: any) => {
     if (disabled) return;
     triggerHaptic();
-    scale.value = withSpring(scaleTo, AppleSprings.snappy);
+    scale.set(withSpring(scaleTo, AppleSprings.snappy));
     onPressIn?.(event);
   };
 
   const handlePressOut = (event: any) => {
     if (disabled) return;
-    scale.value = withSpring(1, AppleSprings.snappy);
+    scale.set(withSpring(1, AppleSprings.snappy));
     onPressOut?.(event);
   };
 

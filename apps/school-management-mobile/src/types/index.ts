@@ -1,10 +1,16 @@
 export type UserRole = 'teacher' | 'parent' | 'student';
 
+export interface MobileAuthSession {
+    access_token: string;
+    refresh_token: string;
+}
+
 export interface LoggedInUser {
     id: string;
     role: UserRole;
     full_name: string;
     login_id: string;
+    session?: MobileAuthSession;
     // Teacher-specific
     registration_number?: string;
     subjects?: string[];

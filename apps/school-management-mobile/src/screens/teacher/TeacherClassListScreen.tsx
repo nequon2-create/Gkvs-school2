@@ -27,12 +27,15 @@ export default function TeacherClassListScreen({ navigation }: Props) {
     };
 
     useEffect(() => {
-        fetchData();
+        const timer = setTimeout(() => {
+            void fetchData();
+        }, 0);
+        return () => clearTimeout(timer);
     }, []);
 
     const onRefresh = () => {
         setRefreshing(true);
-        fetchData();
+        void fetchData();
     };
 
     if (loading) {

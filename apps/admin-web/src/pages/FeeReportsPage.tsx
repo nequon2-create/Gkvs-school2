@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { fetchAllPaginated } from '../utils/supabasePagination';
 import {
     ChevronLeft,
     Search,
@@ -255,53 +256,57 @@ export function FeeReportsPage() {
         else setLoading(true);
 
         try {
-            const [studentsRes, feesRes, itemFeesRes, receiptsRes] = await Promise.all([
-                supabase
-                    .from('students')
-                    .select(`
-                        id,
-                        full_name,
-                        registration_number,
-                        photo_url,
-                        parent_phone,
-                        parent_name,
-                        classes (
+            const [studentsList, feesList, itemFeesList, rawReceipts] = await Promise.all([
+                fetchAllPaginated<any>((from, to) =>
+                    supabase
+                        .from('students')
+                        .select(`
                             id,
-                            class_name,
-                            section
-                        )
-                    `)
-                    .or(`academic_year_id.eq.${currentYearId},academic_year_id.is.null`)
-                    .eq('is_active', true),
-                supabase
-                    .from('student_fees')
-                    .select('*')
-                    .eq('academic_year_id', currentYearId),
-                supabase
-                    .from('student_item_fees')
-                    .select('*')
-                    .eq('academic_year_id', currentYearId),
-                supabase
-                    .from('fee_receipts')
-                    .select('*')
-                    .eq('academic_year_id', currentYearId)
-                    .order('receipt_date', { ascending: false })
-                    .order('created_at', { ascending: false })
+                            full_name,
+                            registration_number,
+                            photo_url,
+                            parent_phone,
+                            parent_name,
+                            classes (
+                                id,
+                                class_name,
+                                section
+                            )
+                        `)
+                        .or(`academic_year_id.eq.${currentYearId},academic_year_id.is.null`)
+                        .eq('is_active', true)
+                        .range(from, to)
+                ),
+                fetchAllPaginated<any>((from, to) =>
+                    supabase
+                        .from('student_fees')
+                        .select('*')
+                        .eq('academic_year_id', currentYearId)
+                        .range(from, to)
+                ),
+                fetchAllPaginated<any>((from, to) =>
+                    supabase
+                        .from('student_item_fees')
+                        .select('*')
+                        .eq('academic_year_id', currentYearId)
+                        .range(from, to)
+                ),
+                fetchAllPaginated<any>((from, to) =>
+                    supabase
+                        .from('fee_receipts')
+                        .select('*')
+                        .eq('academic_year_id', currentYearId)
+                        .order('receipt_date', { ascending: false })
+                        .order('created_at', { ascending: false })
+                        .range(from, to)
+                ),
             ]);
 
-            if (studentsRes.error) throw studentsRes.error;
-            if (feesRes.error) throw feesRes.error;
-            if (itemFeesRes.error) throw itemFeesRes.error;
-            if (receiptsRes.error) throw receiptsRes.error;
-
-            const studentsList = studentsRes.data || [];
             const studentMap = new Map<string, any>();
             studentsList.forEach((s: any) => studentMap.set(s.id, s));
 
             const feesMap = new Map<string, any>();
-            (feesRes.data || []).forEach((f: any) => feesMap.set(f.student_id, f));
-
-            const rawReceipts = receiptsRes.data || [];
+            feesList.forEach((f: any) => feesMap.set(f.student_id, f));
 
             // Build Academic & Item receipt lists and compute paid totals strictly from active (non-cancelled) receipts
             const acadRecs: FeeReceiptRecord[] = [];
@@ -403,7 +408,7 @@ export function FeeReportsPage() {
 
             // Map Item Student Ledger (strictly derive paid/pending from non-cancelled item receipts)
             const mappedItems: ItemFeeStudentDetail[] = [];
-            (itemFeesRes.data || []).forEach((row: any) => {
+            itemFeesList.forEach((row: any) => {
                 const student = studentMap.get(row.student_id);
                 if (!student) return;
                 const meta = ANCILLARY_ITEMS.find(m => m.key === row.item_type);

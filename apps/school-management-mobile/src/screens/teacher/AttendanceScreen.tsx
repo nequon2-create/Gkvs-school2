@@ -84,8 +84,13 @@ export default function TeacherAttendanceScreen() {
         }
     };
 
-    useEffect(() => { fetchClasses(); }, []);
-    const onRefresh = () => { setRefreshing(true); fetchClasses(); };
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void fetchClasses();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
+    const onRefresh = () => { setRefreshing(true); void fetchClasses(); };
 
     const toggleStatus = (studentId: string, newStatus: 'present' | 'absent') => {
         setStudents((prev) =>

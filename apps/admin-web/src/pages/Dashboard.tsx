@@ -18,6 +18,7 @@ import {
 
 import { StatCard, QuickActionButton } from '../components/shared';
 import { supabase } from '../lib/supabase';
+import { fetchAllPaginated } from '../utils/supabasePagination';
 import './Dashboard.css';
 
 interface DashboardStats {
@@ -115,61 +116,43 @@ export function Dashboard() {
                 supabase.from('classes').select('*', { count: 'exact', head: true }),
             ]);
 
-            // Fetch fee receipts data (strictly active non-cancelled receipts for active students in current academic year)
-            let receiptsQuery = supabase
-                .from('fee_receipts')
-                .select('amount_paid, amount_pending, receipt_date, is_cancelled, students!inner(is_active)')
-                .eq('students.is_active', true)
-                .or('is_cancelled.is.null,is_cancelled.eq.false');
-
-            if (yearId) {
-                receiptsQuery = receiptsQuery.eq('academic_year_id', yearId);
-            }
-
-            // Compute pending fee from student_fees & student_item_fees for active students in current academic year
-            let studentFeesQuery = supabase
-                .from('student_fees')
-                .select('amount_pending, students!inner(is_active)')
-                .eq('students.is_active', true);
-
-            let studentItemFeesQuery = supabase
-                .from('student_item_fees')
-                .select('amount_pending, students!inner(is_active)')
-                .eq('students.is_active', true);
-
-            if (yearId) {
-                studentFeesQuery = studentFeesQuery.eq('academic_year_id', yearId);
-                studentItemFeesQuery = studentItemFeesQuery.eq('academic_year_id', yearId);
-            }
-
-            const [{ data: receipts }, { data: studentFeesData }, { data: studentItemFeesData }] = await Promise.all([
-                receiptsQuery,
-                studentFeesQuery,
-                studentItemFeesQuery
-            ]);
-
-            const totalCollected = receipts?.reduce((sum, r) => sum + (Number(r.amount_paid) || 0), 0) || 0;
-            const totalAcadPending = studentFeesData?.reduce((sum, sf) => sum + Math.max(0, Number(sf.amount_pending) || 0), 0) || 0;
-            const totalItemPending = studentItemFeesData?.reduce((sum, sif) => sum + Math.max(0, Number(sif.amount_pending) || 0), 0) || 0;
-            const totalPending = totalAcadPending + totalItemPending;
+            // Server-side billing metrics (immune to 1,000-row cap)
+            const { data: billingMetrics, error: metricsErr } = await supabase.rpc('get_billing_metrics', {
+                p_academic_year_id: yearId || null,
+            });
+            if (metricsErr) throw metricsErr;
 
             setStats({
                 totalStudents: studentsCount || 0,
                 totalTeachers: teachersCount || 0,
                 totalClasses: classesCount || 0,
-                collectedFees: totalCollected,
-                pendingFees: totalPending
+                collectedFees: Number(billingMetrics?.totalCollected) || 0,
+                pendingFees: Number(billingMetrics?.totalPending) || 0
             });
 
-            // Process monthly collection trends (last 6 months)
+            // Process monthly collection trends (last 6 months, paginated)
             const monthsList = getMonthsList();
+            const sixMonthsStart = new Date(monthsList[0].year, monthsList[0].monthIndex, 1).toISOString().split('T')[0];
+            const receipts = await fetchAllPaginated<{ amount_paid: number | null; receipt_date: string }>((from, to) => {
+                let q = supabase
+                    .from('fee_receipts')
+                    .select('amount_paid, receipt_date')
+                    .or('is_cancelled.is.null,is_cancelled.eq.false')
+                    .gte('receipt_date', sixMonthsStart)
+                    .range(from, to);
+                if (yearId) {
+                    q = q.eq('academic_year_id', yearId);
+                }
+                return q;
+            });
+
             const feeTrendsData = monthsList.map(m => {
                 const total = (receipts || [])
                     .filter(r => {
                         const rd = new Date(r.receipt_date);
                         return rd.getMonth() === m.monthIndex && rd.getFullYear() === m.year;
                     })
-                    .reduce((sum, r) => sum + (r.amount_paid || 0), 0);
+                    .reduce((sum, r) => sum + (Number(r.amount_paid) || 0), 0);
                 return {
                     month: m.monthName,
                     amount: total
@@ -209,59 +192,55 @@ export function Dashboard() {
 
             setTransactions((recentReceipts as any) || []);
 
-            // Generate daily attendance month trends for past 15 days
-            const last15Days = [];
-            const now = new Date();
-            let added = 0;
-            let offset = 0;
-            
-            while (added < 15 && offset < 45) {
-                const d = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
-                const dayIndex = d.getDay();
-                if (dayIndex !== 0) { // Exclude Sundays
-                    last15Days.unshift({
-                        dateString: d.toISOString().split('T')[0],
-                        label: `${d.getDate()} ${d.toLocaleString('default', { month: 'short' })}`
-                    });
-                    added++;
+            // Real server-side daily attendance trends for past 18 calendar days (~15 working days)
+            const { data: trendRows } = await supabase.rpc('get_attendance_trends', { p_days: 18 });
+            const nonSundayRows = (trendRows || [])
+                .filter((row: any) => new Date(`${row.att_date}T00:00:00`).getDay() !== 0)
+                .slice(-15);
+
+            const attendanceTrendsData = nonSundayRows.map((row: any) => {
+                const d = new Date(`${row.att_date}T00:00:00`);
+                return {
+                    day: `${d.getDate()} ${d.toLocaleString('default', { month: 'short' })}`,
+                    percentage: Number(row.total_marked) > 0 ? Number(row.percentage) : 0,
+                };
+            });
+            setAttendanceMonthTrends(attendanceTrendsData);
+
+            // Real weekly breakdown (Mon-Fri) aggregated from trend rows
+            const weekdayTotals: Record<number, { sum: number; count: number }> = {
+                1: { sum: 0, count: 0 },
+                2: { sum: 0, count: 0 },
+                3: { sum: 0, count: 0 },
+                4: { sum: 0, count: 0 },
+                5: { sum: 0, count: 0 },
+            };
+            nonSundayRows.forEach((row: any) => {
+                if (Number(row.total_marked) > 0) {
+                    const dayNum = new Date(`${row.att_date}T00:00:00`).getDay();
+                    if (weekdayTotals[dayNum]) {
+                        weekdayTotals[dayNum].sum += Number(row.percentage) || 0;
+                        weekdayTotals[dayNum].count += 1;
+                    }
                 }
-                offset++;
-            }
+            });
 
-            const attendanceTrendsData = await Promise.all(
-                last15Days.map(async (day) => {
-                    const { data: attendanceData } = await supabase
-                        .from('student_attendance')
-                        .select('is_present')
-                        .eq('date', day.dateString);
-
-                    const total = attendanceData?.length || 0;
-                    const present = attendanceData?.filter(r => r.is_present).length || 0;
-                    
-                    // Fallback to simulated rate if no real database records are logged
-                    const percentage = total > 0 
-                        ? Math.round((present / total) * 100) 
-                        : 88 + Math.floor(Math.random() * 10);
-
+            const weekdays = [
+                { num: 1, label: 'Mon' },
+                { num: 2, label: 'Tue' },
+                { num: 3, label: 'Wed' },
+                { num: 4, label: 'Thu' },
+                { num: 5, label: 'Fri' },
+            ];
+            setWeeklyPeakAttendance(
+                weekdays.map(({ num, label }) => {
+                    const bucket = weekdayTotals[num];
                     return {
-                        day: day.label,
-                        percentage
+                        day: label,
+                        percentage: bucket.count > 0 ? Math.round(bucket.sum / bucket.count) : 0,
                     };
                 })
             );
-            setAttendanceMonthTrends(attendanceTrendsData);
-
-            // Weekly peak attendance (Mon-Fri)
-            const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-            const weeklyData = weekdays.map((w, idx) => {
-                // Return a realistic weekly percentage
-                const val = 90 + ((idx * 3) % 8) + Math.floor(Math.random() * 2);
-                return {
-                    day: w,
-                    percentage: val
-                };
-            });
-            setWeeklyPeakAttendance(weeklyData);
 
         } catch (error) {
             console.error('Error fetching dashboard stats:', error);

@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, Image, TouchableOpacity, Alert, Dimensions, Platform
+    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, Image, TouchableOpacity, Alert, Platform
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,22 +22,31 @@ export default function TeacherHomeScreen() {
     const [averageRating, setAverageRating] = useState(0);
     const [totalReviews, setTotalReviews] = useState(0);
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         if (!user?.id) { setLoading(false); return; }
-        const { data: hwData } = await supabase
-            .from('homework')
-            .select('*, classes(class_name, section)')
-            .eq('teacher_id', user.id)
-            .gt('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) // Remove after 24hr
-            .order('created_at', { ascending: false });
+        const [{ data: hwData }, { data: authData }] = await Promise.all([
+            supabase
+                .from('homework')
+                .select('*, classes(class_name, section)')
+                .eq('teacher_id', user.id)
+                .gt('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) // Remove after 24hr
+                .order('created_at', { ascending: false }),
+            supabase.auth.getUser(),
+        ]);
         setHomework(hwData ?? []);
 
-        const { data: notifData } = await supabase
-            .from('notifications')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .limit(5);
-        setNotifications(notifData ?? []);
+        const authUserId = authData?.user?.id;
+        if (authUserId) {
+            const { data: notifData } = await supabase
+                .from('notifications')
+                .select('*')
+                .eq('user_id', authUserId)
+                .order('created_at', { ascending: false })
+                .limit(5);
+            setNotifications(notifData ?? []);
+        } else {
+            setNotifications([]);
+        }
 
         // Fetch monthly average ratings
         try {
@@ -64,16 +73,16 @@ export default function TeacherHomeScreen() {
 
         setLoading(false);
         setRefreshing(false);
-    };
+    }, [user]);
 
     useEffect(() => {
         const unsubscribe = navigation.addListener('focus', () => {
-            fetchData();
+            void fetchData();
         });
         return unsubscribe;
-    }, [navigation, user]);
+    }, [navigation, fetchData]);
 
-    const onRefresh = () => { setRefreshing(true); fetchData(); };
+    const onRefresh = () => { setRefreshing(true); void fetchData(); };
 
     const handleDeleteHomework = (id: string) => {
         Alert.alert('Delete Homework', 'Are you sure you want to delete this assignment?', [

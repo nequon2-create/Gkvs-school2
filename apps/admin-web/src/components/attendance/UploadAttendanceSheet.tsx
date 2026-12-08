@@ -76,54 +76,65 @@ export function UploadAttendanceSheet({ type, onClose, onSuccess }: UploadAttend
 
             console.log('📊 Parsed records:', records.length);
 
-            // Process each record and save to Supabase
+            const idField = type === 'student' ? 'student_id' : 'teacher_id';
+            const regNumbers = Array.from(
+                new Set(records.map((r) => String(r[idField] || '').trim()).filter(Boolean))
+            );
+
+            if (regNumbers.length === 0) {
+                alert('No valid rows found in CSV file.');
+                return;
+            }
+
+            const table = type === 'student' ? 'students' : 'teachers';
+            const [{ data: entities, error: lookupError }, { data: authData }] = await Promise.all([
+                supabase.from(table).select('id, registration_number').in('registration_number', regNumbers),
+                supabase.auth.getUser(),
+            ]);
+
+            if (lookupError) throw lookupError;
+
+            const entityByReg = new Map(
+                (entities || []).map((e: any) => [String(e.registration_number).trim(), e.id])
+            );
+            const markedById = authData?.user?.id;
+
+            const payloads: any[] = [];
             for (const record of records) {
-                const idField = type === 'student' ? 'student_id' : 'teacher_id';
-                const registrationNumber = record[idField];
-                const date = record.date;
-                const isPresent = record.present === '1' || record.present.toLowerCase() === 'true';
+                const registrationNumber = String(record[idField] || '').trim();
+                const date = String(record.date || '').trim();
+                const isPresent = record.present === '1' || String(record.present || '').toLowerCase() === 'true';
+                const entityId = entityByReg.get(registrationNumber);
 
-                if (!registrationNumber || !date) continue;
-
-                // Find student/teacher by registration number
-                const table = type === 'student' ? 'students' : 'teachers';
-                const { data: entity } = await supabase
-                    .from(table)
-                    .select('id')
-                    .eq('registration_number', registrationNumber)
-                    .single();
-
-                if (!entity) {
-                    console.warn(`${type} not found: ${registrationNumber}`);
+                if (!entityId || !date) {
+                    if (!entityId && registrationNumber) {
+                        console.warn(`${type} not found: ${registrationNumber}`);
+                    }
                     continue;
                 }
 
-                // Insert or update attendance in Supabase
-                const targetTable = type === 'student' ? 'student_attendance' : 'teacher_attendance';
                 const attendanceData: any = {
-                    [idField]: entity.id,
-                    date: date,
+                    [idField]: entityId,
+                    date,
                     is_present: isPresent,
-                    marked_by: (await supabase.auth.getUser()).data.user?.id,
+                    marked_by: markedById,
                 };
-
                 if (type === 'student') {
                     attendanceData.class_id = selectedClass;
                 }
+                payloads.push(attendanceData);
+            }
 
-                const { error } = await supabase
-                    .from(targetTable)
-                    .upsert(attendanceData, {
-                        onConflict: type === 'student' ? 'student_id,date' : 'teacher_id,date',
-                    });
-
-                if (error) {
-                    console.error('Error saving attendance:', error);
-                }
+            const targetTable = type === 'student' ? 'student_attendance' : 'teacher_attendance';
+            if (payloads.length > 0) {
+                const { error } = await supabase.from(targetTable).upsert(payloads, {
+                    onConflict: type === 'student' ? 'student_id,date' : 'teacher_id,date',
+                });
+                if (error) throw error;
             }
 
             console.log('✅ Successfully uploaded attendance to Supabase');
-            alert(`Successfully uploaded ${records.length} attendance records`);
+            alert(`Successfully uploaded ${payloads.length} attendance records`);
             onSuccess();
         } catch (err) {
             console.error('Error uploading:', err);

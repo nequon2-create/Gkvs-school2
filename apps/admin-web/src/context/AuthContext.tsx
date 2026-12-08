@@ -94,29 +94,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
     };
 
-    const signUp = async (email: string, password: string, fullName: string = '') => {
-        try {
-            const { data, error } = await supabase.auth.signUp({
-                email,
-                password,
-                options: {
-                    data: {
-                        role: 'admin',
-                        full_name: fullName,
-                    },
-                    emailRedirectTo: `${window.location.origin}/dashboard`,
-                },
-            });
-
-            if (error) throw error;
-
-            if (data.session && data.user) {
-                await loadUserData(data.user.id);
-            }
-        } catch (error: any) {
-            console.error('Sign up error:', error);
-            throw error;
-        }
+    const signUp = async (_email: string, _password: string, _fullName: string = '') => {
+        throw new Error('Public administrator registration is disabled. Contact a Nequon administrator.');
     };
 
     const signOut = async () => {

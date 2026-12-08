@@ -27,11 +27,8 @@ export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
 
     const fetchData = async () => {
         try {
-            // Fetch teachers
-            const { data: teachersData, error: teachersError } = await supabase
-                .from('teachers')
-                .select('id, full_name, subjects, photo_url, qualification')
-                .order('full_name', { ascending: true });
+            // Fetch teachers safely via directory RPC
+            const { data: teachersData, error: teachersError } = await supabase.rpc('get_teacher_directory');
 
             if (teachersError) throw teachersError;
 
@@ -57,7 +54,7 @@ export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
             }
 
             // Combine and sort (by avg rating desc, then review count desc, then name asc)
-            const ranked = (teachersData ?? []).map(teacher => {
+            const ranked = (teachersData ?? []).map((teacher: any) => {
                 const stats = ratingsMap[teacher.id];
                 const avg = stats ? Math.round((stats.total / stats.count) * 10) / 10 : 0;
                 const count = stats ? stats.count : 0;
@@ -66,7 +63,7 @@ export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
                     averageRating: avg,
                     totalReviews: count
                 };
-            }).sort((a, b) => {
+            }).sort((a: any, b: any) => {
                 if (b.averageRating !== a.averageRating) {
                     return b.averageRating - a.averageRating;
                 }
@@ -86,12 +83,15 @@ export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
     };
 
     useEffect(() => {
-        fetchData();
+        const timer = setTimeout(() => {
+            void fetchData();
+        }, 0);
+        return () => clearTimeout(timer);
     }, []);
 
     const onRefresh = () => {
         setRefreshing(true);
-        fetchData();
+        void fetchData();
     };
 
     const getInitials = (name: string) => {

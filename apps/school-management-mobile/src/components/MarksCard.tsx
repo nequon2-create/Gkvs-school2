@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     View,
     Text,
@@ -82,19 +82,6 @@ export default function MarksCard({
     const translateY = useSharedValue(40);
     const backdropOpacity = useSharedValue(0);
 
-    useEffect(() => {
-        if (visible) {
-            setViewMode(initialViewMode);
-            translateY.value = 36;
-            backdropOpacity.value = 0;
-            translateY.value = withSpring(0, { damping: 24, stiffness: 260, mass: 0.9 });
-            backdropOpacity.value = withTiming(1, { duration: 180 });
-            if (studentId) {
-                fetchAllMarksHistory();
-            }
-        }
-    }, [visible, studentId, examId, initialViewMode]);
-
     const animatedSheetStyle = useAnimatedStyle(() => ({
         transform: [{ translateY: translateY.value }],
     }));
@@ -103,7 +90,7 @@ export default function MarksCard({
         opacity: backdropOpacity.value,
     }));
 
-    const fetchAllMarksHistory = async () => {
+    const fetchAllMarksHistory = useCallback(async () => {
         setLoading(true);
         try {
             const { data: studentData, error: studentError } = await supabase
@@ -226,7 +213,22 @@ export default function MarksCard({
         } finally {
             setLoading(false);
         }
-    };
+    }, [studentId, examId]);
+
+    useEffect(() => {
+        if (!visible) return;
+        const timer = setTimeout(() => {
+            setViewMode(initialViewMode);
+            translateY.set(36);
+            backdropOpacity.set(0);
+            translateY.set(withSpring(0, { damping: 24, stiffness: 260, mass: 0.9 }));
+            backdropOpacity.set(withTiming(1, { duration: 180 }));
+            if (studentId) {
+                void fetchAllMarksHistory();
+            }
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [visible, studentId, initialViewMode, fetchAllMarksHistory, translateY, backdropOpacity]);
 
     const filteredExams = useMemo(() => {
         if (selectedYearId === 'all') return allExams;

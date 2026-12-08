@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity,
     StatusBar, ActivityIndicator, Image, Modal, Dimensions, Platform, Linking, Alert
@@ -93,15 +93,15 @@ export default function ParentHomeworkScreen({ navigation }: any) {
     });
 
     const resetZoom = () => {
-        scale.value = withTiming(1);
-        translationX.value = withTiming(0);
-        translationY.value = withTiming(0);
-        savedScale.value = 1;
-        savedTranslationX.value = 0;
-        savedTranslationY.value = 0;
+        scale.set(withTiming(1));
+        translationX.set(withTiming(0));
+        translationY.set(withTiming(0));
+        savedScale.set(1);
+        savedTranslationX.set(0);
+        savedTranslationY.set(0);
     };
 
-    const fetchHomework = async () => {
+    const fetchHomework = useCallback(async () => {
         try {
             let resolvedClassId = user?.class_id;
 
@@ -125,20 +125,30 @@ export default function ParentHomeworkScreen({ navigation }: any) {
                 // 48-hour auto-removal filter
                 const fortyEightHoursAgo = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 
-                const { data: hwData } = await supabase
-                    .from('homework')
-                    .select('*, teachers(id, full_name, photo_url, subjects)')
-                    .eq('class_id', resolvedClassId)
-                    .gte('created_at', fortyEightHoursAgo)
-                    .order('created_at', { ascending: false });
+                const [{ data: hwData }, { data: teachersDir }] = await Promise.all([
+                    supabase
+                        .from('homework')
+                        .select('*')
+                        .eq('class_id', resolvedClassId)
+                        .gte('created_at', fortyEightHoursAgo)
+                        .order('created_at', { ascending: false }),
+                    supabase.rpc('get_teacher_directory'),
+                ]);
+
+                const teacherMap = new Map((teachersDir ?? []).map((t: any) => [t.id, t]));
                 
                 // Filter homework based on individual target student_ids
                 const studentId = user?.id;
-                const filteredHw = (hwData ?? []).filter((hw: any) => 
-                    !hw.student_ids || 
-                    hw.student_ids.length === 0 || 
-                    (studentId && hw.student_ids.includes(studentId))
-                );
+                const filteredHw = (hwData ?? [])
+                    .filter((hw: any) => 
+                        !hw.student_ids || 
+                        hw.student_ids.length === 0 || 
+                        (studentId && hw.student_ids.includes(studentId))
+                    )
+                    .map((hw: any) => ({
+                        ...hw,
+                        teachers: teacherMap.get(hw.teacher_id) || null,
+                    }));
                 
                 setHomework(filteredHw);
             } else {
@@ -150,7 +160,7 @@ export default function ParentHomeworkScreen({ navigation }: any) {
             setLoading(false);
             setRefreshing(false);
         }
-    };
+    }, [user, syncUserSession]);
 
     const handleDownload = async () => {
         if (!fullScreenImage) return;
@@ -217,12 +227,15 @@ export default function ParentHomeworkScreen({ navigation }: any) {
     };
 
     useEffect(() => {
-        fetchHomework();
-    }, [user?.id, user?.class_id]);
+        const timer = setTimeout(() => {
+            void fetchHomework();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [fetchHomework]);
 
     const onRefresh = () => {
         setRefreshing(true);
-        fetchHomework();
+        void fetchHomework();
     };
 
     return (
@@ -427,13 +440,13 @@ export default function ParentHomeworkScreen({ navigation }: any) {
                             style={styles.zoomBtn}
                             onPress={() => {
                                 const newScale = Math.max(1, savedScale.value - 0.5);
-                                scale.value = withTiming(newScale);
-                                savedScale.value = newScale;
+                                scale.set(withTiming(newScale));
+                                savedScale.set(newScale);
                                 if (newScale === 1) {
-                                    translationX.value = withTiming(0);
-                                    translationY.value = withTiming(0);
-                                    savedTranslationX.value = 0;
-                                    savedTranslationY.value = 0;
+                                    translationX.set(withTiming(0));
+                                    translationY.set(withTiming(0));
+                                    savedTranslationX.set(0);
+                                    savedTranslationY.set(0);
                                 }
                             }}
                         >
@@ -451,8 +464,8 @@ export default function ParentHomeworkScreen({ navigation }: any) {
                             style={styles.zoomBtn}
                             onPress={() => {
                                 const newScale = Math.min(5, savedScale.value + 0.5);
-                                scale.value = withTiming(newScale);
-                                savedScale.value = newScale;
+                                scale.set(withTiming(newScale));
+                                savedScale.set(newScale);
                             }}
                         >
                             <Ionicons name="add-circle-outline" size={26} color="#FFF" />

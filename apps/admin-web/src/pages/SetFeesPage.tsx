@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { fetchAllPaginated } from '../utils/supabasePagination';
 import {
     ChevronLeft,
     ChevronRight,
@@ -448,22 +449,25 @@ export function SetFeesPage() {
     const fetchPublishedOverview = async () => {
         if (!currentYear) return;
         try {
-            const [classesRes, classFeesRes, studentFeesRes, studentsRes] = await Promise.all([
+            const [classesRes, classFeesRes, studentFeesData, studentsData] = await Promise.all([
                 supabase.from('classes').select('*').order('numeric_value', { ascending: true }),
                 supabase.from('class_fees').select('*').eq('academic_year_id', currentYear.id),
-                supabase.from('student_fees').select('*').eq('academic_year_id', currentYear.id),
-                supabase
-                    .from('students')
-                    .select('id, full_name, roll_number, class_id')
-                    .or(`academic_year_id.eq.${currentYear.id},academic_year_id.is.null`)
-                    .eq('is_active', true)
-                    .order('roll_number', { ascending: true })
+                fetchAllPaginated<any>((from, to) =>
+                    supabase.from('student_fees').select('*').eq('academic_year_id', currentYear.id).range(from, to)
+                ),
+                fetchAllPaginated<any>((from, to) =>
+                    supabase
+                        .from('students')
+                        .select('id, full_name, roll_number, class_id')
+                        .or(`academic_year_id.eq.${currentYear.id},academic_year_id.is.null`)
+                        .eq('is_active', true)
+                        .order('roll_number', { ascending: true })
+                        .range(from, to)
+                )
             ]);
 
             const classesData = classesRes.data || [];
             const classFeesData = classFeesRes.data || [];
-            const studentFeesData = studentFeesRes.data || [];
-            const studentsData = studentsRes.data || [];
             const studentMap = new Map(studentsData.map((s: any) => [s.id, s]));
 
             const overviewList: AcademicOverviewRow[] = classesData.map((cls: any) => {

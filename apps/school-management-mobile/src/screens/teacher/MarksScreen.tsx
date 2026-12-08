@@ -127,18 +127,6 @@ export default function TeacherMarksScreen() {
         }, 140);
     };
 
-    useEffect(() => {
-        loadInitialData();
-    }, []);
-
-    useEffect(() => {
-        if (selectedClassId && selectedYearId) {
-            fetchExamsForClass(selectedClassId, selectedYearId);
-            fetchSubjectsForClass(selectedClassId);
-            setIsSheetGenerated(false);
-        }
-    }, [selectedClassId, selectedYearId]);
-
     const loadInitialData = async () => {
         try {
             setLoadingInit(true);
@@ -216,6 +204,24 @@ export default function TeacherMarksScreen() {
             console.error('Error fetching subjects:', err);
         }
     };
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void loadInitialData();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            if (selectedClassId && selectedYearId) {
+                void fetchExamsForClass(selectedClassId, selectedYearId);
+                void fetchSubjectsForClass(selectedClassId);
+                setIsSheetGenerated(false);
+            }
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [selectedClassId, selectedYearId]);
 
     const toggleSubject = (subjectId: string) => {
         setSelectedSubjectIds(prev => {

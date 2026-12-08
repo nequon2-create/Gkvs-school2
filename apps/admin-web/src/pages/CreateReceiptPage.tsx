@@ -181,19 +181,12 @@ export function CreateReceiptPage() {
 
     const fetchReceiptNumbers = async () => {
         try {
-            const [acadRes, itemRes] = await Promise.all([
-                supabase
-                    .from('fee_receipts')
-                    .select('*', { count: 'exact', head: true })
-                    .or('receipt_type.eq.academic,receipt_type.is.null'),
-                supabase
-                    .from('fee_receipts')
-                    .select('*', { count: 'exact', head: true })
-                    .eq('receipt_type', 'item')
-            ]);
+            const { data, error } = await supabase.rpc('get_next_receipt_numbers');
+            if (error) throw error;
 
-            const nextAcad = ((acadRes.count || 0) + 1).toString().padStart(4, '0');
-            const nextItem = ((itemRes.count || 0) + 1).toString();
+            const row = Array.isArray(data) ? data[0] : data;
+            const nextAcad = (Number(row?.next_academic) || 1).toString().padStart(4, '0');
+            const nextItem = (Number(row?.next_item) || 1).toString();
             setAcademicSeq(nextAcad);
             setItemSeq(nextItem);
             setReceiptNumber(receiptType === 'academic' ? nextAcad : nextItem);

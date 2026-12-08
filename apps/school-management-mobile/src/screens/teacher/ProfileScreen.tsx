@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Alert, Image, Platform, Dimensions, Linking
 } from 'react-native';
@@ -8,6 +8,7 @@ import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
 import { Teacher } from '../../types';
 import { LineChart } from 'react-native-chart-kit';
+import { LegalPrivacyModal } from '../../components/LegalPrivacyModal';
 
 export default function TeacherProfileScreen() {
     const { user, logout } = useAuthStore();
@@ -16,8 +17,9 @@ export default function TeacherProfileScreen() {
     const [teacher, setTeacher] = useState<Teacher | null>(null);
     const [classCount, setClassCount] = useState(0);
     const [chartData, setChartData] = useState<any>(null);
+    const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'deletion' | null>(null);
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         if (!user?.id) { setLoading(false); return; }
         try {
             const { data } = await supabase
@@ -63,7 +65,7 @@ export default function TeacherProfileScreen() {
             const dataPts: number[] = [];
             Object.entries(monthlyStats).forEach(([month, stats]) => {
                 labels.push(month);
-                dataPts.push(stats.total > 0 ? Math.round((stats.present / stats.total) * 100) : 95); // Default to 95% for mockup preview
+                dataPts.push(stats.total > 0 ? Math.round((stats.present / stats.total) * 100) : 0);
             });
 
             setChartData({
@@ -82,10 +84,15 @@ export default function TeacherProfileScreen() {
             setLoading(false);
             setRefreshing(false);
         }
-    };
+    }, [user]);
 
-    useEffect(() => { fetchData(); }, []);
-    const onRefresh = () => { setRefreshing(true); fetchData(); };
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void fetchData();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [fetchData]);
+    const onRefresh = () => { setRefreshing(true); void fetchData(); };
 
     const handleLogout = () => {
         if (Platform.OS === 'web') {
@@ -247,8 +254,30 @@ export default function TeacherProfileScreen() {
                     >
                         <Text style={styles.nequonButtonText}>Visit Website</Text>
                     </TouchableOpacity>
+
+                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                        <TouchableOpacity
+                            style={[styles.nequonButton, { flex: 1, marginTop: 0, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }]}
+                            activeOpacity={0.8}
+                            onPress={() => setLegalModalTab('privacy')}
+                        >
+                            <Text style={[styles.nequonButtonText, { fontSize: 12 }]}>Privacy Policy</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[styles.nequonButton, { flex: 1, marginTop: 0, backgroundColor: 'rgba(239,68,68,0.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.28)' }]}
+                            activeOpacity={0.8}
+                            onPress={() => setLegalModalTab('deletion')}
+                        >
+                            <Text style={[styles.nequonButtonText, { fontSize: 12, color: '#FCA5A5' }]}>Delete Account</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
             </ScrollView>
+            <LegalPrivacyModal
+                visible={legalModalTab !== null}
+                initialTab={legalModalTab ?? 'privacy'}
+                onClose={() => setLegalModalTab(null)}
+            />
         </LinearGradient>
     );
 }

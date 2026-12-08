@@ -130,13 +130,9 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
     const [cardFlipped, setCardFlipped] = useState(false);
 
     // Animated values for popup
-    const overlayOpacity = useRef(new Animated.Value(0)).current;
-    const cardScale = useRef(new Animated.Value(0.3)).current;
-    const cardRotation = useRef(new Animated.Value(0)).current;
-
-    useEffect(() => {
-        fetchClasses();
-    }, []);
+    const [overlayOpacity] = useState(() => new Animated.Value(0));
+    const [cardScale] = useState(() => new Animated.Value(0.3));
+    const [cardRotation] = useState(() => new Animated.Value(0));
 
     const fetchClasses = async () => {
         setLoading(true);
@@ -177,6 +173,13 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
             setRefreshing(false);
         }
     };
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void fetchClasses();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
 
     const handleClassSelect = async (cls: SchoolClass) => {
         setSelectedClass(cls);
@@ -245,96 +248,26 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
     const fetchLeaderboard = async (examId: string, classId: string) => {
         setLoading(true);
         try {
-            // 1. Fetch active students in class
-            let studentsQuery = supabase
-                .from('students')
-                .select('id, full_name, photo_url')
-                .eq('class_id', classId)
-                .eq('is_active', true);
-
-            if (activeYearId) {
-                studentsQuery = studentsQuery.eq('academic_year_id', activeYearId);
-            }
-
-            const { data: studentsData, error: studentsError } = await studentsQuery;
-
-            if (studentsError) throw studentsError;
-
-            // 2. Fetch subjects for class (including global/fallback subjects)
-            const { data: subjectsData, error: subjectsError } = await supabase
-                .from('subjects')
-                .select('id, subject_name, subject_code')
-                .or(`class_id.eq.${classId},class_id.is.null`);
-
-            if (subjectsError) throw subjectsError;
-
-            // 3. Fetch marks for exam
-            const { data: marksData, error: marksError } = await supabase
-                .from('marks')
-                .select('student_id, subject_id, marks_obtained, max_marks, grade')
-                .eq('exam_id', examId);
-
-            if (marksError) throw marksError;
-
-            const subjectMap = new Map(subjectsData?.map(s => [s.id, s]) || []);
-            const studentMap: Record<string, {
-                student_id: string;
-                full_name: string;
-                photo_url: string | null;
-                totalObtained: number;
-                totalMax: number;
-                subjects: SubjectMark[];
-            }> = {};
-
-            // Initialize all active students in class
-            (studentsData || []).forEach(student => {
-                studentMap[student.id] = {
-                    student_id: student.id,
-                    full_name: student.full_name,
-                    photo_url: student.photo_url,
-                    totalObtained: 0,
-                    totalMax: 0,
-                    subjects: []
-                };
+            const { data: arenaRows, error } = await supabase.rpc('get_class_arena_leaderboard', {
+                p_class_id: classId,
+                p_academic_year_id: activeYearId || null,
+                p_exam_id: examId,
             });
 
-            // Process mark records
-            (marksData || []).forEach(mark => {
-                const student = studentMap[mark.student_id];
-                if (!student) return;
+            if (error) throw error;
 
-                const subject = subjectMap.get(mark.subject_id);
-                if (!subject) return;
-
-                student.totalObtained += mark.marks_obtained || 0;
-                student.totalMax += mark.max_marks || 100;
-                
-                student.subjects.push({
-                    subject_name: subject.subject_name,
-                    subject_code: subject.subject_code,
-                    marks_obtained: mark.marks_obtained,
-                    max_marks: mark.max_marks,
-                    grade: mark.grade || 'N/A'
-                });
-            });
-
-            // Filter out students with zero marks
-            const rawList = Object.values(studentMap)
-                .map(s => {
-                    const avgMarks = s.totalMax > 0 ? Math.round((s.totalObtained / s.totalMax) * 100) : 0;
-                    return {
-                        ...s,
-                        avgMarks
-                    };
-                })
-                .filter(s => s.subjects.length > 0);
-
-            rawList.sort((a, b) => b.avgMarks - a.avgMarks);
-
-            const rankedList: LeaderboardStudent[] = rawList.map((s, index) => ({
-                ...s,
-                rank: index + 1
-            }));
+            const rankedList: LeaderboardStudent[] = (arenaRows || [])
+                .filter((row: any) => Array.isArray(row.subjects) && row.subjects.length > 0)
+                .map((row: any, index: number) => ({
+                    student_id: row.student_id,
+                    full_name: row.full_name,
+                    photo_url: row.photo_url,
+                    totalObtained: Number(row.total_obtained) || 0,
+                    totalMax: Number(row.total_max) || 0,
+                    avgMarks: Number(row.avg_marks) || 0,
+                    rank: Number(row.rank) || index + 1,
+                    subjects: Array.isArray(row.subjects) ? row.subjects : [],
+                }));
 
             setLeaderboard(rankedList);
         } catch (e) {

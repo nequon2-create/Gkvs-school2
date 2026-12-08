@@ -16,10 +16,6 @@ import { getKarnatakaGradeInfoByPercent, buildKarnatakaMarksheets, compareKarnat
 import {
     FileText,
     ReceiptText,
-    Eye,
-    EyeOff,
-    Copy,
-    Check,
     ArrowLeft,
     Layers,
     Package,
@@ -122,8 +118,6 @@ export function StudentProfilePage() {
     const [activeFeeSection, setActiveFeeSection] = useState<'academic' | 'items'>('academic');
     const [showAcademicBreakdown, setShowAcademicBreakdown] = useState(false);
     const [selectedReceiptIdForModal, setSelectedReceiptIdForModal] = useState<string | null>(null);
-    const [showStudentPassword, setShowStudentPassword] = useState(false);
-    const [copiedPassword, setCopiedPassword] = useState(false);
 
     // Real stats calculated from database
     const [stats, setStats] = useState({
@@ -958,59 +952,42 @@ export function StudentProfilePage() {
                             <div style={{ fontSize: '13px', color: '#8E8E8E', marginBottom: '4px' }}>
                                 Student Password
                             </div>
-                            <div style={{ fontSize: '16px', fontWeight: '700', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <span style={{ fontFamily: showStudentPassword ? 'inherit' : 'monospace', letterSpacing: showStudentPassword ? 'normal' : '2px' }}>
-                                    {showStudentPassword ? (student.password || '123456') : '••••••••'}
+                            <div style={{ fontSize: '14px', fontWeight: '600', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                                <span style={{ fontFamily: 'monospace', letterSpacing: '2px', color: '#334155' }}>
+                                    ••••••••
+                                </span>
+                                <span
+                                    style={{
+                                        background: '#ECFDF5',
+                                        border: '1px solid #A7F3D0',
+                                        color: '#065F46',
+                                        borderRadius: '999px',
+                                        padding: '2px 10px',
+                                        fontSize: '11px',
+                                        fontWeight: '600',
+                                    }}
+                                >
+                                    Encrypted
                                 </span>
                                 <button
                                     type="button"
-                                    onClick={() => setShowStudentPassword(!showStudentPassword)}
+                                    onClick={() => navigate(`/students/${student.id}/edit`)}
                                     style={{
                                         background: '#F1F5F9',
                                         border: '1px solid #E2E8F0',
                                         borderRadius: '8px',
                                         padding: '4px 10px',
                                         cursor: 'pointer',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '6px',
                                         fontSize: '12px',
                                         color: '#2563EB',
                                         fontWeight: '600',
                                     }}
-                                    title={showStudentPassword ? 'Hide Password' : 'Show Password'}
                                 >
-                                    {showStudentPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                                    <span>{showStudentPassword ? 'Hide' : 'View'}</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        navigator.clipboard.writeText(student.password || '123456');
-                                        setCopiedPassword(true);
-                                        setTimeout(() => setCopiedPassword(false), 2000);
-                                    }}
-                                    style={{
-                                        background: '#F1F5F9',
-                                        border: '1px solid #E2E8F0',
-                                        borderRadius: '8px',
-                                        padding: '4px 10px',
-                                        cursor: 'pointer',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '6px',
-                                        fontSize: '12px',
-                                        color: copiedPassword ? '#10B981' : '#64748B',
-                                        fontWeight: '600',
-                                    }}
-                                    title="Copy Password"
-                                >
-                                    {copiedPassword ? <Check size={14} /> : <Copy size={14} />}
-                                    <span>{copiedPassword ? 'Copied' : 'Copy'}</span>
+                                    Reset Password
                                 </button>
                             </div>
                             <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
-                                Default is 123456 if not modified
+                                Passwords are one-way hashed; reset inside Edit Profile
                             </div>
                         </div>
                     </div>

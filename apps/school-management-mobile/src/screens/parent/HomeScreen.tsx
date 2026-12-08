@@ -161,12 +161,12 @@ export default function ParentHomeScreen() {
     });
 
     const resetZoom = () => {
-        scale.value = withTiming(1);
-        translationX.value = withTiming(0);
-        translationY.value = withTiming(0);
-        savedScale.value = 1;
-        savedTranslationX.value = 0;
-        savedTranslationY.value = 0;
+        scale.set(withTiming(1));
+        translationX.set(withTiming(0));
+        translationY.set(withTiming(0));
+        savedScale.set(1);
+        savedTranslationX.set(0);
+        savedTranslationY.set(0);
     };
 
     // Fee Reminder Popup States
@@ -179,7 +179,7 @@ export default function ParentHomeScreen() {
     const [alertDismissCountdown, setAlertDismissCountdown] = useState(5);
     const [showUPIInstructions, setShowUPIInstructions] = useState(false);
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         try {
             let activeClassId = user?.class_id;
 
@@ -515,11 +515,17 @@ export default function ParentHomeScreen() {
                 }
             }
 
+            // Fetch teachers safely via SECURITY DEFINER directory RPC first so homework can resolve teacher names cleanly
+            const { data: teachersData } = await supabase.rpc('get_teacher_directory');
+            const teacherDirList = teachersData ?? [];
+            const teacherDirMap = new Map(teacherDirList.map((t: any) => [t.id, t]));
+            setTeachers(teacherDirList);
+
             // Fetch recent homework
             if (activeClassId) {
                 const { data: hwData } = await supabase
                     .from('homework')
-                    .select('*, teachers(id, full_name, photo_url, subjects)')
+                    .select('*')
                     .eq('class_id', activeClassId)
                     .gt('created_at', new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString())
                     .order('created_at', { ascending: false })
@@ -532,7 +538,11 @@ export default function ParentHomeScreen() {
                             hw.student_ids.length === 0 ||
                             (user?.id && hw.student_ids.includes(user.id))
                     )
-                    .slice(0, 3);
+                    .slice(0, 3)
+                    .map((hw: any) => ({
+                        ...hw,
+                        teachers: teacherDirMap.get(hw.teacher_id) || null,
+                    }));
                 setHomework(filteredHw);
             }
 
@@ -545,14 +555,6 @@ export default function ParentHomeScreen() {
                 .order('date', { ascending: true })
                 .limit(3);
             setEvents(eventsData ?? []);
-
-            // Fetch teachers
-            const { data: teachersData } = await supabase
-                .from('teachers')
-                .select('id, full_name, subjects, photo_url, qualification')
-                .order('full_name', { ascending: true });
-
-            setTeachers(teachersData ?? []);
 
             if (user?.id) {
                 const currentMonth = new Date().toISOString().substring(0, 7);
@@ -576,56 +578,45 @@ export default function ParentHomeScreen() {
             setLoading(false);
             setRefreshing(false);
         }
-    };
+    }, [user, removeAccount, syncUserSession]);
 
-    useEffect(() => { fetchData(); }, [user?.id]);
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void fetchData();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [fetchData]);
 
     useFocusEffect(
         useCallback(() => {
             if (user?.id) {
-                fetchData();
+                void fetchData();
             }
-        }, [user?.id])
+        }, [user?.id, fetchData])
     );
 
     // Countdown Timer logic for Fee Popup
     useEffect(() => {
-        let interval: ReturnType<typeof setInterval> | null = null;
-        if (activeFeeAlert && alertDismissCountdown > 0 && !showUPIInstructions) {
-            interval = setInterval(() => {
-                setAlertDismissCountdown(prev => prev - 1);
-            }, 1000);
-        } else if (alertDismissCountdown === 0 && activeFeeAlert && !showUPIInstructions) {
-            setActiveFeeAlert(null);
-            setShowUPIInstructions(false);
-        }
-        return () => {
-            if (interval) clearInterval(interval);
-        };
-    }, [activeFeeAlert, alertDismissCountdown, showUPIInstructions]);
+        if (!activeFeeAlert || showUPIInstructions) return;
+        const interval = setInterval(() => {
+            setAlertDismissCountdown((prev) => {
+                if (prev <= 1) {
+                    setActiveFeeAlert(null);
+                    setShowUPIInstructions(false);
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [activeFeeAlert, showUPIInstructions]);
 
     const closeFeeAlert = () => {
         setActiveFeeAlert(null);
         setShowUPIInstructions(false);
     };
 
-    const handleUPIPay = () => {
-        if (!activeFeeAlert) return;
-        const note = `Fee_Payment_${activeFeeAlert.studentName.trim().replace(/\s+/g, '_')}_Reg_${activeFeeAlert.regNo}`;
-        const upiUrl = `upi://pay?pa=9900282804@ybl&pn=SIDDARAM%20MUGALIN&am=${activeFeeAlert.pendingAmount}&cu=INR&tn=${note}`;
-        
-        Linking.canOpenURL(upiUrl)
-            .then((supported) => {
-                if (supported) {
-                    Linking.openURL(upiUrl);
-                } else {
-                    alert('No UPI application found on this device. Please install Google Pay, PhonePe, or Paytm.');
-                }
-            })
-            .catch((err) => console.error('UPI Pay link error:', err));
-    };
-
-    const onRefresh = () => { setRefreshing(true); fetchData(); };
+    const onRefresh = () => { setRefreshing(true); void fetchData(); };
 
     const handleRateTeacher = async (teacherId: string, ratingValue: number) => {
         if (!user?.id) return;

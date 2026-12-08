@@ -20,6 +20,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, UserRole } from '../../types';
 import { AppleColors, AppleTypography, AppleShadows } from '../../config/theme';
 import { AppleTouchable } from '../../components/AppleTouchable';
+import { LegalPrivacyModal } from '../../components/LegalPrivacyModal';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -29,6 +30,7 @@ export default function LoginScreen({ route, navigation }: Props) {
     const [loginId, setLoginId] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
+    const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'deletion' | null>(null);
     const { setUser } = useAuthStore();
 
     const handleLogin = async () => {
@@ -39,49 +41,50 @@ export default function LoginScreen({ route, navigation }: Props) {
 
         setLoading(true);
         try {
-            const table = role === 'teacher' ? 'teachers' : 'students';
+            const { data: authResponse, error } = await supabase.functions.invoke('mobile-login', {
+                body: {
+                    role,
+                    loginId: loginId.trim(),
+                    password: password.trim(),
+                },
+            });
 
-            let query = supabase
-                .from(table)
-                .select('*')
-                .eq('login_id', loginId.trim())
-                .eq('password', password);
-
-            if (table === 'students') {
-                query = query.eq('is_active', true);
-            }
-
-            const { data, error } = await query.single();
-
-            if (error || !data) {
-                console.log('Login error:', error);
-                Alert.alert('Login Failed', 'Invalid Login ID or Password. Please check your credentials and try again.');
+            if (error || !authResponse?.user || !authResponse?.session) {
+                Alert.alert(
+                    'Login Failed',
+                    authResponse?.error || 'Invalid Login ID or Password. Please check your credentials and try again.'
+                );
                 return;
             }
+
+            await supabase.auth.setSession(authResponse.session);
+            const profile = authResponse.user;
 
             const userObj =
                 role === 'teacher'
                     ? {
-                          id: data.id,
+                          id: profile.id,
                           role: role as UserRole,
-                          full_name: data.full_name,
-                          login_id: data.login_id,
-                          registration_number: data.registration_number || undefined,
-                          subjects: data.subjects || undefined,
-                          phone: data.phone || undefined,
-                          email: data.email || undefined,
-                          photo_url: data.photo_url || undefined,
+                          full_name: profile.full_name,
+                          login_id: profile.login_id,
+                          registration_number: profile.registration_number || undefined,
+                          subjects: profile.subjects || undefined,
+                          phone: profile.phone || undefined,
+                          email: profile.email || undefined,
+                          photo_url: profile.photo_url || undefined,
+                          session: authResponse.session,
                       }
                     : {
-                          id: data.id,
+                          id: profile.id,
                           role: role as UserRole,
-                          full_name: data.full_name,
-                          login_id: data.login_id || data.registration_number,
-                          registration_number: data.registration_number || undefined,
-                          class_id: data.class_id || undefined,
-                          roll_number: data.roll_number?.toString() || undefined,
-                          academic_year_id: data.academic_year_id || undefined,
-                          photo_url: data.photo_url || undefined,
+                          full_name: profile.full_name,
+                          login_id: profile.login_id || profile.registration_number,
+                          registration_number: profile.registration_number || undefined,
+                          class_id: profile.class_id || undefined,
+                          roll_number: profile.roll_number?.toString() || undefined,
+                          academic_year_id: profile.academic_year_id || undefined,
+                          photo_url: profile.photo_url || undefined,
+                          session: authResponse.session,
                       };
 
             await setUser(userObj);
@@ -190,7 +193,16 @@ export default function LoginScreen({ route, navigation }: Props) {
 
                 {/* Footer Section */}
                 <View style={styles.footerContainer}>
-                    <Text style={styles.footer}>© 2025 Sharana Sirasigi School</Text>
+                    <View style={styles.legalLinksRow}>
+                        <TouchableOpacity onPress={() => setLegalModalTab('privacy')} activeOpacity={0.7}>
+                            <Text style={styles.legalLinkText}>Privacy Policy</Text>
+                        </TouchableOpacity>
+                        <Text style={styles.legalDivider}>•</Text>
+                        <TouchableOpacity onPress={() => setLegalModalTab('deletion')} activeOpacity={0.7}>
+                            <Text style={styles.legalLinkText}>Account Deletion</Text>
+                        </TouchableOpacity>
+                    </View>
+                    <Text style={styles.footer}>© 2026 GKVS School • Nequon</Text>
                     <TouchableOpacity
                         onPress={() => Linking.openURL('https://nequon.com')}
                         activeOpacity={0.7}
@@ -200,6 +212,11 @@ export default function LoginScreen({ route, navigation }: Props) {
                     </TouchableOpacity>
                 </View>
             </ScrollView>
+            <LegalPrivacyModal
+                visible={legalModalTab !== null}
+                initialTab={legalModalTab ?? 'privacy'}
+                onClose={() => setLegalModalTab(null)}
+            />
         </SafeAreaView>
     );
 }
@@ -347,6 +364,21 @@ const styles = StyleSheet.create({
         marginTop: 28,
         alignItems: 'center',
         gap: 6,
+    },
+    legalLinksRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        marginBottom: 4,
+    },
+    legalLinkText: {
+        ...AppleTypography.caption,
+        color: AppleColors.primary,
+        fontWeight: '600',
+    },
+    legalDivider: {
+        ...AppleTypography.caption,
+        color: AppleColors.textTertiary,
     },
     footer: {
         ...AppleTypography.caption,

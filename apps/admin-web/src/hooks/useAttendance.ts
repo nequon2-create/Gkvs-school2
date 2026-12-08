@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
+import { fetchAllPaginated } from '../utils/supabasePagination';
 import type {
     AttendanceRecord,
     AttendanceStats,
@@ -38,44 +39,44 @@ export function useAttendance(): UseAttendanceReturn {
 
             console.log('📚 Fetching attendance records...', filters);
 
-            let query = supabase
-                .from('student_attendance')
-                .select(`
-                    *,
-                    students (
-                        id,
-                        full_name,
-                        registration_number,
-                        photo_url,
-                        gender
-                    ),
-                    classes (
-                        id,
-                        class_name,
-                        section
-                    )
-                `)
-                .order('date', { ascending: false })
-                .order('created_at', { ascending: false });
+            const data = await fetchAllPaginated<AttendanceRecord>((from, to) => {
+                let query = supabase
+                    .from('student_attendance')
+                    .select(`
+                        *,
+                        students (
+                            id,
+                            full_name,
+                            registration_number,
+                            photo_url,
+                            gender
+                        ),
+                        classes (
+                            id,
+                            class_name,
+                            section
+                        )
+                    `)
+                    .order('date', { ascending: false })
+                    .order('created_at', { ascending: false })
+                    .range(from, to);
 
-            // Apply filters
-            if (filters?.startDate) {
-                query = query.gte('date', filters.startDate);
-            }
-            if (filters?.endDate) {
-                query = query.lte('date', filters.endDate);
-            }
-            if (filters?.classId) {
-                query = query.eq('class_id', filters.classId);
-            }
-            // Note: attendance table has no academic_year_id column - filtering not supported at DB level
-            if (filters?.status) {
-                query = query.eq('is_present', filters.status === 'present');
-            }
+                // Apply filters
+                if (filters?.startDate) {
+                    query = query.gte('date', filters.startDate);
+                }
+                if (filters?.endDate) {
+                    query = query.lte('date', filters.endDate);
+                }
+                if (filters?.classId) {
+                    query = query.eq('class_id', filters.classId);
+                }
+                if (filters?.status) {
+                    query = query.eq('is_present', filters.status === 'present');
+                }
 
-            const { data, error: fetchError } = await query;
-
-            if (fetchError) throw fetchError;
+                return query;
+            });
 
             // Filter by gender if needed (client-side since it's a join)
             let filteredData = data || [];
@@ -334,19 +335,20 @@ export function useAttendance(): UseAttendanceReturn {
             const endDate = filters?.endDate || format(new Date(), 'yyyy-MM-dd');
             const startDate = filters?.startDate || format(sub(new Date(), { days: 30 }), 'yyyy-MM-dd');
 
-            let query = supabase
-                .from('student_attendance')
-                .select('date, is_present')
-                .gte('date', startDate)
-                .lte('date', endDate);
+            const data = await fetchAllPaginated<{ date: string; is_present: boolean }>((from, to) => {
+                let query = supabase
+                    .from('student_attendance')
+                    .select('date, is_present')
+                    .gte('date', startDate)
+                    .lte('date', endDate)
+                    .range(from, to);
 
-            if (filters?.classId) {
-                query = query.eq('class_id', filters.classId);
-            }
+                if (filters?.classId) {
+                    query = query.eq('class_id', filters.classId);
+                }
 
-            const { data, error: fetchError } = await query;
-
-            if (fetchError) throw fetchError;
+                return query;
+            });
 
             // Group by date and calculate counts
             const groupedByDate = (data || []).reduce((acc: any, record: any) => {

@@ -124,9 +124,9 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
     const [cardFlipped, setCardFlipped] = useState(false);
 
     // Critically damped entry & responsive 3D flip spring
-    const overlayOpacity = useRef(new Animated.Value(0)).current;
-    const cardScale = useRef(new Animated.Value(0.92)).current;
-    const cardRotation = useRef(new Animated.Value(0)).current;
+    const [overlayOpacity] = useState(() => new Animated.Value(0));
+    const [cardScale] = useState(() => new Animated.Value(0.92));
+    const [cardRotation] = useState(() => new Animated.Value(0));
 
     const loadArenaData = useCallback(async () => {
         try {
@@ -157,19 +157,6 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                 return;
             }
 
-            // Batch 1: Fetch class metadata, active students, subjects, and published exams in parallel
-            let studentsQuery = supabase
-                .from('students')
-                .select('id, full_name, photo_url')
-                .eq('class_id', resolvedClassId)
-                .eq('is_active', true);
-
-            if (resolvedYearId) {
-                studentsQuery = studentsQuery.or(
-                    `academic_year_id.eq.${resolvedYearId},academic_year_id.is.null`
-                );
-            }
-
             let examsQuery = supabase
                 .from('exams')
                 .select('id, exam_name, exam_type, exam_date')
@@ -181,17 +168,12 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                 examsQuery = examsQuery.eq('academic_year_id', resolvedYearId);
             }
 
-            const [classRes, studentsRes, subjectsRes, examsRes] = await Promise.all([
+            const [classRes, examsRes] = await Promise.all([
                 supabase
                     .from('classes')
                     .select('class_name, section')
                     .eq('id', resolvedClassId)
                     .maybeSingle(),
-                studentsQuery,
-                supabase
-                    .from('subjects')
-                    .select('id, subject_name, subject_code')
-                    .or(`class_id.eq.${resolvedClassId},class_id.is.null`),
                 examsQuery,
             ]);
 
@@ -201,100 +183,76 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                 );
             }
 
-            const studentsList = studentsRes.data || [];
             const examsList = examsRes.data || [];
 
-            if (studentsList.length === 0 || examsList.length === 0) {
+            if (examsList.length === 0) {
                 setActiveExam(null);
                 setLeaderboard([]);
                 return;
             }
 
-            // Batch 2: Fetch marks for published class exams & students in a single call
             const examIds = examsList.map((e: any) => e.id);
-            const studentIds = studentsList.map((s: any) => s.id);
+            let chosenExam: any = null;
+            let chosenRows: any[] = [];
 
-            const { data: marksData, error: marksError } = await supabase
-                .from('marks')
-                .select('exam_id, student_id, subject_id, marks_obtained, max_marks, grade')
-                .in('exam_id', examIds)
-                .in('student_id', studentIds);
+            // Prefer the most recent exam where the current student has marks, or fall back to latest exam with class rows
+            if (user?.id) {
+                const { data: ownMarks } = await supabase
+                    .from('marks')
+                    .select('exam_id')
+                    .in('exam_id', examIds)
+                    .eq('student_id', user.id);
+                const ownExamSet = new Set((ownMarks || []).map((m: any) => m.exam_id));
+                chosenExam = examsList.find((ex: any) => ownExamSet.has(ex.id)) || null;
+            }
 
-            if (marksError) throw marksError;
+            if (chosenExam) {
+                const { data: arenaRows, error: arenaErr } = await supabase.rpc('get_class_arena_leaderboard', {
+                    p_class_id: resolvedClassId,
+                    p_academic_year_id: resolvedYearId || null,
+                    p_exam_id: chosenExam.id,
+                });
+                if (arenaErr) throw arenaErr;
+                chosenRows = (arenaRows || []).filter((r: any) => Array.isArray(r.subjects) && r.subjects.length > 0);
+            } else {
+                for (const ex of examsList) {
+                    const { data: arenaRows, error: arenaErr } = await supabase.rpc('get_class_arena_leaderboard', {
+                        p_class_id: resolvedClassId,
+                        p_academic_year_id: resolvedYearId || null,
+                        p_exam_id: ex.id,
+                    });
+                    if (arenaErr) throw arenaErr;
+                    const nonEmpty = (arenaRows || []).filter((r: any) => Array.isArray(r.subjects) && r.subjects.length > 0);
+                    if (nonEmpty.length > 0) {
+                        chosenExam = ex;
+                        chosenRows = nonEmpty;
+                        break;
+                    }
+                }
+            }
 
-            const examIdsWithMarks = new Set((marksData || []).map((m: any) => m.exam_id));
-            const latestExam = examsList.find((ex: any) => examIdsWithMarks.has(ex.id));
-
-            if (!latestExam) {
+            if (!chosenExam || chosenRows.length === 0) {
                 setActiveExam(null);
                 setLeaderboard([]);
                 return;
             }
 
             setActiveExam({
-                id: latestExam.id,
-                exam_name: latestExam.exam_name,
-                exam_type: latestExam.exam_type,
+                id: chosenExam.id,
+                exam_name: chosenExam.exam_name,
+                exam_type: chosenExam.exam_type,
             });
-
-            const subjectMap = new Map(
-                (subjectsRes.data || []).map((s: any) => [s.id, s])
-            );
-            const studentMap: Record<
-                string,
-                {
-                    student_id: string;
-                    full_name: string;
-                    photo_url: string | null;
-                    totalObtained: number;
-                    totalMax: number;
-                    subjects: SubjectMark[];
-                }
-            > = {};
-
-            studentsList.forEach((student: any) => {
-                studentMap[student.id] = {
-                    student_id: student.id,
-                    full_name: student.full_name,
-                    photo_url: student.photo_url,
-                    totalObtained: 0,
-                    totalMax: 0,
-                    subjects: [],
-                };
-            });
-
-            (marksData || [])
-                .filter((m: any) => m.exam_id === latestExam.id)
-                .forEach((mark: any) => {
-                    const student = studentMap[mark.student_id];
-                    if (!student) return;
-                    const subject = subjectMap.get(mark.subject_id);
-                    if (!subject) return;
-
-                    student.totalObtained += mark.marks_obtained || 0;
-                    student.totalMax += mark.max_marks || 100;
-                    student.subjects.push({
-                        subject_name: subject.subject_name,
-                        subject_code: subject.subject_code || subject.subject_name.slice(0, 4),
-                        marks_obtained: mark.marks_obtained,
-                        max_marks: mark.max_marks,
-                        grade: mark.grade || 'N/A',
-                    });
-                });
-
-            const rawList = Object.values(studentMap)
-                .map((s) => ({
-                    ...s,
-                    avgMarks: s.totalMax > 0 ? Math.round((s.totalObtained / s.totalMax) * 100) : 0,
-                }))
-                .filter((s) => s.subjects.length > 0);
-
-            rawList.sort((a, b) => b.avgMarks - a.avgMarks || b.totalObtained - a.totalObtained);
 
             setLeaderboard(
-                rawList.map((s, index) => ({
-                    ...s,
-                    rank: index + 1,
+                chosenRows.map((row: any, idx: number) => ({
+                    student_id: row.student_id,
+                    full_name: row.full_name,
+                    photo_url: row.photo_url,
+                    totalObtained: Number(row.total_obtained) || 0,
+                    totalMax: Number(row.total_max) || 0,
+                    avgMarks: Number(row.avg_marks) || 0,
+                    rank: Number(row.rank) || idx + 1,
+                    subjects: Array.isArray(row.subjects) ? row.subjects : [],
                 }))
             );
         } catch (e) {
@@ -303,10 +261,13 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
             setLoading(false);
             setRefreshing(false);
         }
-    }, [user?.id, user?.class_id, user?.academic_year_id, syncUserSession]);
+    }, [user, syncUserSession]);
 
     useEffect(() => {
-        void loadArenaData();
+        const timer = setTimeout(() => {
+            void loadArenaData();
+        }, 0);
+        return () => clearTimeout(timer);
     }, [loadArenaData]);
 
     const onRefresh = () => {

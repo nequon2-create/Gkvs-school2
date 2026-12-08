@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Image, Modal, TextInput, Alert,
 } from 'react-native';
@@ -45,7 +45,7 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
     const [editPhotoUrl, setEditPhotoUrl] = useState('');
     const [editAadharNumber, setEditAadharNumber] = useState('');
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         const { data: studentData } = await supabase
             .from('students').select('*').eq('id', studentId).single();
         setStudent(studentData);
@@ -102,10 +102,15 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
         }
         setLoading(false);
         setRefreshing(false);
-    };
+    }, [studentId]);
 
-    useEffect(() => { fetchData(); }, [studentId]);
-    const onRefresh = () => { setRefreshing(true); fetchData(); };
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void fetchData();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [fetchData]);
+    const onRefresh = () => { setRefreshing(true); void fetchData(); };
 
     const handleOpenEdit = () => {
         if (!student) return;

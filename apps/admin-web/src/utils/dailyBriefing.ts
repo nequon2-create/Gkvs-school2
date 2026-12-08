@@ -25,43 +25,38 @@ export async function fetchDailyBriefingData(): Promise<DailyBriefingData> {
 
     try {
         // 1. Fetch Students & Today's Attendance
-        const { data: studentsData } = await supabase
-            .from('students')
-            .select('id');
-        const totalStudents = studentsData?.length || 0;
-
-        const { data: studentAttData } = await supabase
-            .from('student_attendance')
-            .select('student_id, is_present')
-            .eq('date', today);
+        const [{ count: studentsCount }, { data: studentAttData }] = await Promise.all([
+            supabase.from('students').select('id', { count: 'exact', head: true }).eq('is_active', true),
+            supabase.from('student_attendance').select('student_id, is_present').eq('date', today),
+        ]);
+        const totalStudents = studentsCount || 0;
 
         const presentStudents = studentAttData?.filter((a) => a.is_present === true).length || 0;
         const studentAttendancePct = totalStudents > 0 ? Math.round((presentStudents / totalStudents) * 100) : 0;
 
         // 2. Fetch Teachers & Today's Attendance
-        const { data: teachersData } = await supabase
-            .from('teachers')
-            .select('id');
-        const totalTeachers = teachersData?.length || 0;
+        const [{ count: teachersCount }, { data: teacherAttData }] = await Promise.all([
+            supabase.from('teachers').select('id', { count: 'exact', head: true }),
+            supabase.from('teacher_attendance').select('teacher_id, is_present').eq('date', today),
+        ]);
+        const totalTeachers = teachersCount || 0;
 
-        const { data: teacherAttData } = await supabase
-            .from('teacher_attendance')
-            .select('teacher_id, is_present')
-            .eq('date', today);
-
-        const presentTeachers = teacherAttData?.filter((a) => a.is_present === true).length || totalTeachers;
-        const teacherAttendancePct = totalTeachers > 0 ? Math.round((presentTeachers / totalTeachers) * 100) : 100;
+        const presentTeachers = teacherAttData?.filter((a) => a.is_present === true).length || 0;
+        const teacherAttendancePct = totalTeachers > 0
+            ? Math.round(((teacherAttData && teacherAttData.length > 0 ? presentTeachers : totalTeachers) / totalTeachers) * 100)
+            : 100;
 
         // 3. Fetch Today's Classes & Homework
-        const { data: classesData } = await supabase
-            .from('classes')
-            .select('id, class_name, section');
+        const [{ data: classesData }, { data: hwData }, { data: receiptsData }] = await Promise.all([
+            supabase.from('classes').select('id, class_name, section'),
+            supabase.from('homework').select('class_id').gte('created_at', `${today}T00:00:00.000Z`),
+            supabase
+                .from('fee_receipts')
+                .select('amount_paid')
+                .or('is_cancelled.is.null,is_cancelled.eq.false')
+                .gte('receipt_date', today),
+        ]);
         const totalClasses = classesData?.length || 0;
-
-        const { data: hwData } = await supabase
-            .from('homework')
-            .select('class_id')
-            .gte('created_at', `${today}T00:00:00.000Z`);
 
         const hwClassIds = new Set(hwData?.map((h) => h.class_id));
         const homeworkUploadedClasses = hwClassIds.size;
@@ -73,13 +68,7 @@ export async function fetchDailyBriefingData(): Promise<DailyBriefingData> {
             }
         });
 
-        // 4. Fetch Today's Fee Collections
-        const { data: receiptsData } = await supabase
-            .from('receipts')
-            .select('amount_paid')
-            .gte('created_at', `${today}T00:00:00.000Z`);
-
-        const todayFeesCollected = receiptsData?.reduce((sum, r) => sum + (r.amount_paid || 0), 0) || 0;
+        const todayFeesCollected = receiptsData?.reduce((sum, r) => sum + (Number(r.amount_paid) || 0), 0) || 0;
 
         // 5. Build WhatsApp Formatted Text
         const pendingStr = pendingClassesList.length > 0

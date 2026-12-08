@@ -20,6 +20,7 @@ import { Student, SchoolClass } from '../../types';
 import { LineChart } from 'react-native-chart-kit';
 import AccountSwitcherModal from '../../components/AccountSwitcherModal';
 import MarksCard, { MobileMarksViewMode } from '../../components/MarksCard';
+import { LegalPrivacyModal } from '../../components/LegalPrivacyModal';
 
 export default function ParentProfileScreen() {
     const { user, logout } = useAuthStore();
@@ -33,6 +34,7 @@ export default function ParentProfileScreen() {
     const [isUpTrend, setIsUpTrend] = useState(true);
     const [showAccountSwitcher, setShowAccountSwitcher] = useState(false);
     const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
+    const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'deletion' | null>(null);
     const [marksHistoryCards, setMarksHistoryCards] = useState<{
         examId: string;
         examName: string;
@@ -125,15 +127,15 @@ export default function ParentProfileScreen() {
     });
 
     const resetZoom = () => {
-        scale.value = withTiming(1);
-        translationX.value = withTiming(0);
-        translationY.value = withTiming(0);
-        savedScale.value = 1;
-        savedTranslationX.value = 0;
-        savedTranslationY.value = 0;
+        scale.set(withTiming(1));
+        translationX.set(withTiming(0));
+        translationY.set(withTiming(0));
+        savedScale.set(1);
+        savedTranslationX.set(0);
+        savedTranslationY.set(0);
     };
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         if (!user?.id) { setLoading(false); return; }
         try {
             const { data: studentData } = await supabase
@@ -150,11 +152,11 @@ export default function ParentProfileScreen() {
                     .from('student_attendance')
                     .select('date, is_present')
                     .eq('student_id', user.id);
-                
+
                 if (attErr) {
-                    Alert.alert('Attendance Stats Error', JSON.stringify(attErr));
+                    console.warn('Attendance stats error:', attErr.message);
                 }
-                
+
                 const total = attData?.length ?? 0;
                 const present = attData?.filter((a) => a.is_present === true).length ?? 0;
                 const absent = attData?.filter((a) => a.is_present === false).length ?? 0;
@@ -170,7 +172,7 @@ export default function ParentProfileScreen() {
                     .lte('date', weekDays[weekDays.length - 1].date);
 
                 if (weekAttErr) {
-                    Alert.alert('Week Attendance Error', JSON.stringify(weekAttErr));
+                    console.warn('Week attendance error:', weekAttErr.message);
                 }
 
                 setWeeklyAttendance(buildWeeklyAttendance(weekDays, weekAttData || []));
@@ -327,18 +329,23 @@ export default function ParentProfileScreen() {
             setLoading(false);
             setRefreshing(false);
         }
-    };
+    }, [user]);
 
-    useEffect(() => { fetchData(); }, [user?.id]);
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void fetchData();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [fetchData]);
 
     useFocusEffect(
         useCallback(() => {
             if (user?.id) {
-                fetchData();
+                void fetchData();
             }
-        }, [user?.id])
+        }, [user?.id, fetchData])
     );
-    const onRefresh = () => { setRefreshing(true); fetchData(); };
+    const onRefresh = () => { setRefreshing(true); void fetchData(); };
 
     const handleLogout = () => {
         if (Platform.OS === 'web') {
@@ -666,6 +673,23 @@ export default function ParentProfileScreen() {
                     >
                         <Text style={styles.nequonButtonText}>Visit Website</Text>
                     </TouchableOpacity>
+
+                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                        <TouchableOpacity
+                            style={[styles.nequonButton, { flex: 1, marginTop: 0, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }]}
+                            activeOpacity={0.8}
+                            onPress={() => setLegalModalTab('privacy')}
+                        >
+                            <Text style={[styles.nequonButtonText, { fontSize: 12 }]}>Privacy Policy</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[styles.nequonButton, { flex: 1, marginTop: 0, backgroundColor: 'rgba(239,68,68,0.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.28)' }]}
+                            activeOpacity={0.8}
+                            onPress={() => setLegalModalTab('deletion')}
+                        >
+                            <Text style={[styles.nequonButtonText, { fontSize: 12, color: '#FCA5A5' }]}>Delete Account</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
             </ScrollView>
 
@@ -731,6 +755,12 @@ export default function ParentProfileScreen() {
                     }}
                 />
             )}
+
+            <LegalPrivacyModal
+                visible={legalModalTab !== null}
+                initialTab={legalModalTab ?? 'privacy'}
+                onClose={() => setLegalModalTab(null)}
+            />
         </LinearGradient>
     );
 }

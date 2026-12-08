@@ -88,7 +88,7 @@ export default function RoleSelectionScreen({ navigation }: Props) {
                 </View>
 
                 <View style={styles.footerContainer}>
-                    <Text style={styles.footerText}>Designed with Apple Human Interface Standards</Text>
+                    <Text style={styles.footerText}>GKVS School Portal • Powered by Nequon</Text>
                 </View>
             </View>
         </SafeAreaView>

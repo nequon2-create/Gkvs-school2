@@ -60,11 +60,9 @@ export default function ParentExamsScreen() {
     const [exams, setExams] = useState<TimetableWithSchedules[]>([]);
     const [selectedExam, setSelectedExam] = useState<TimetableWithSchedules | null>(null);
 
-    const classId = user?.class_id;
-
     const fetchExams = useCallback(async () => {
         try {
-            let resolvedClassId = classId;
+            let resolvedClassId = user?.class_id;
 
             if (!resolvedClassId && user?.id) {
                 const { data: studentRow } = await supabase
@@ -113,7 +111,7 @@ export default function ParentExamsScreen() {
             setLoading(false);
             setRefreshing(false);
         }
-    }, [classId, user?.id, syncUserSession]);
+    }, [user, syncUserSession]);
 
     useEffect(() => {
         let mounted = true;

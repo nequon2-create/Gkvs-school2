@@ -101,42 +101,25 @@ export function MarksPage() {
 
         if (!currentYear) return;
 
-        const { data } = await supabase
-            .from('students')
-            .select(`
-        id,
-        full_name,
-        registration_number,
-        gender,
-        photo_url,
-        class_id,
-        classes (class_name)
-      `)
-            .eq('academic_year_id', currentYear.id)
-            .eq('is_active', true);
+        const { data, error } = await supabase.rpc('get_students_marks_averages', {
+            p_academic_year_id: currentYear.id,
+        });
 
-        // Calculate average marks for each student based on all marks for this academic year
-        const studentsWithAvg = await Promise.all(
-            (data || []).map(async (student) => {
-                const { data: marks } = await supabase
-                    .from('marks')
-                    .select('marks_obtained, max_marks')
-                    .eq('student_id', student.id);
+        if (error) {
+            console.error('Error fetching students marks averages:', error);
+            return;
+        }
 
-                let avgMarks = 0;
-                if (marks && marks.length > 0) {
-                    const total = marks.reduce((sum, m) => sum + (m.marks_obtained || 0), 0);
-                    const totalMax = marks.reduce((sum, m) => sum + (m.max_marks || 100), 0);
-                    avgMarks = totalMax > 0 ? Math.round((total / totalMax) * 100) : 0;
-                }
-
-                return {
-                    ...student,
-                    classes: Array.isArray(student.classes) ? student.classes[0] : student.classes,
-                    avgMarks
-                } as Student;
-            })
-        );
+        const studentsWithAvg: Student[] = (data || []).map((row: any) => ({
+            id: row.id,
+            full_name: row.full_name,
+            registration_number: row.registration_number,
+            gender: row.gender || undefined,
+            class_id: row.class_id || undefined,
+            photo_url: row.photo_url || undefined,
+            classes: row.class_name ? { class_name: row.class_name } : undefined,
+            avgMarks: Number(row.avg_marks) || 0,
+        }));
 
         setStudents(studentsWithAvg);
     };

@@ -95,3 +95,6 @@ scratch/
 !apps/admin-web/src/run_visual_tests.js
 apps/admin-web/*.js
 apps/admin-web/src/*.js
+supabase/.temp/
+*.apk
+*.aab

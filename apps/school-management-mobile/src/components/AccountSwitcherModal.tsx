@@ -18,39 +18,29 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
     const { user, accounts, switchAccount, addAccount, removeAccount, updateAccountPhoto } = useAuthStore();
     
     useEffect(() => {
-        if (visible && accounts.length > 0) {
-            const syncAccounts = async () => {
+        if (visible && user?.id) {
+            const syncActiveAccount = async () => {
                 try {
-                    const accountIds = accounts.map((a) => a.id);
                     const { data, error } = await supabase
                         .from('students')
                         .select('id, photo_url, is_active')
-                        .in('id', accountIds);
+                        .eq('id', user.id)
+                        .maybeSingle();
 
                     if (!error && data) {
-                        const activeMap = new Map<string, any>();
-                        for (const s of data) {
-                            if (s.is_active !== false) {
-                                activeMap.set(s.id, s);
-                            }
-                        }
-
-                        for (const id of accountIds) {
-                            const activeStudent = activeMap.get(id);
-                            if (!activeStudent) {
-                                await removeAccount(id);
-                            } else if (activeStudent.photo_url) {
-                                await updateAccountPhoto(id, activeStudent.photo_url);
-                            }
+                        if (data.is_active === false) {
+                            await removeAccount(user.id);
+                        } else if (data.photo_url) {
+                            await updateAccountPhoto(user.id, data.photo_url);
                         }
                     }
                 } catch (err) {
-                    console.log('Error syncing accounts:', err);
+                    console.log('Error syncing active account:', err);
                 }
             };
-            syncAccounts();
+            syncActiveAccount();
         }
-    }, [visible]);
+    }, [visible, user?.id, removeAccount, updateAccountPhoto]);
 
     const [mode, setMode] = useState<'list' | 'add'>('list');
     const [loginId, setLoginId] = useState('');
@@ -93,20 +83,25 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
         setAuthenticating(true);
         try {
             const cleanId = loginId.trim();
+            const { data, error } = await supabase.functions.invoke('mobile-login', {
+                body: {
+                    role: 'student',
+                    loginId: cleanId,
+                    password: password.trim(),
+                },
+            });
 
-            const { data: student, error } = await supabase
-                .from('students')
-                .select('*')
-                .or(`login_id.eq.${cleanId},registration_number.eq.${cleanId}`)
-                .eq('password', password.trim())
-                .eq('is_active', true)
-                .maybeSingle();
-
-            if (error || !student) {
-                Alert.alert('Login Failed', 'Invalid Student ID or Password. Please try again.');
+            if (error || !data?.user || !data?.session) {
+                Alert.alert(
+                    'Login Failed',
+                    data?.error || 'Invalid Student ID or Password. Please try again.'
+                );
                 return;
             }
 
+            await supabase.auth.setSession(data.session);
+
+            const student = data.user;
             const newStudentUser = {
                 id: student.id,
                 full_name: student.full_name,
@@ -117,10 +112,11 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
                 roll_number: student.roll_number?.toString() || undefined,
                 academic_year_id: student.academic_year_id || undefined,
                 photo_url: student.photo_url || undefined,
+                session: data.session,
             };
 
             await addAccount(newStudentUser);
-            
+
             setLoginId('');
             setPassword('');
             setMode('list');
@@ -230,7 +226,7 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
                                 <View style={styles.addIconCircle}>
                                     <Ionicons name="add" size={22} color={AppleColors.primary} />
                                 </View>
-                                <Text style={styles.addAccountText}>Add Another Child's Account</Text>
+                                <Text style={styles.addAccountText}>Add Another Child&apos;s Account</Text>
                             </AppleTouchable>
                         </ScrollView>
                     ) : (

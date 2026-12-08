@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Image
+    View, Text, StyleSheet, FlatList, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Image
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +16,7 @@ export default function TeacherStudentListScreen({ route, navigation }: Props) {
     const [refreshing, setRefreshing] = useState(false);
     const [students, setStudents] = useState<Student[]>([]);
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         // Fetch current academic year
         const { data: currentYear } = await supabase
             .from('academic_years')
@@ -44,15 +44,18 @@ export default function TeacherStudentListScreen({ route, navigation }: Props) {
         setStudents(data ?? []);
         setLoading(false);
         setRefreshing(false);
-    };
+    }, [classId]);
 
     useEffect(() => {
-        fetchData();
-    }, [classId]);
+        const timer = setTimeout(() => {
+            void fetchData();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [fetchData]);
 
     const onRefresh = () => {
         setRefreshing(true);
-        fetchData();
+        void fetchData();
     };
 
     if (loading) {
@@ -76,46 +79,45 @@ export default function TeacherStudentListScreen({ route, navigation }: Props) {
                 </View>
             </LinearGradient>
 
-            <ScrollView
+            <FlatList
+                data={students}
+                keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContainer}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2D7D46" />}
                 showsVerticalScrollIndicator={false}
-            >
-                {students.length === 0 ? (
+                ListEmptyComponent={
                     <View style={styles.emptyCard}>
                         <Ionicons name="people-outline" size={40} color="#CBD5E0" />
                         <Text style={styles.emptyText}>No students in this class</Text>
                     </View>
-                ) : (
-                    students.map((student) => (
-                        <TouchableOpacity
-                            key={student.id}
-                            style={styles.studentCard}
-                            onPress={() => navigation.navigate('StudentProfile', { studentId: student.id })}
-                        >
-                            <View style={styles.avatarCircle}>
-                                {student.photo_url ? (
-                                    <Image source={{ uri: student.photo_url }} style={styles.avatarImage} />
-                                ) : (
-                                    <Text style={styles.avatarText}>{student.full_name?.charAt(0).toUpperCase()}</Text>
-                                )}
+                }
+                renderItem={({ item: student }) => (
+                    <TouchableOpacity
+                        style={styles.studentCard}
+                        onPress={() => navigation.navigate('StudentProfile', { studentId: student.id })}
+                    >
+                        <View style={styles.avatarCircle}>
+                            {student.photo_url ? (
+                                <Image source={{ uri: student.photo_url }} style={styles.avatarImage} />
+                            ) : (
+                                <Text style={styles.avatarText}>{student.full_name?.charAt(0).toUpperCase()}</Text>
+                            )}
+                        </View>
+                        <View style={styles.studentInfo}>
+                            <Text style={styles.studentName}>{student.full_name}</Text>
+                            <View style={styles.subInfoRow}>
+                                {student.roll_number ? (
+                                    <Text style={styles.subInfoText}>Roll: {student.roll_number}</Text>
+                                ) : null}
+                                {student.registration_number ? (
+                                    <Text style={styles.subInfoText}>Reg: {student.registration_number}</Text>
+                                ) : null}
                             </View>
-                            <View style={styles.studentInfo}>
-                                <Text style={styles.studentName}>{student.full_name}</Text>
-                                <View style={styles.subInfoRow}>
-                                    {student.roll_number ? (
-                                        <Text style={styles.subInfoText}>Roll: {student.roll_number}</Text>
-                                    ) : null}
-                                    {student.registration_number ? (
-                                        <Text style={styles.subInfoText}>Reg: {student.registration_number}</Text>
-                                    ) : null}
-                                </View>
-                            </View>
-                            <Ionicons name="chevron-forward" size={20} color="#CBD5E0" />
-                        </TouchableOpacity>
-                    ))
+                        </View>
+                        <Ionicons name="chevron-forward" size={20} color="#CBD5E0" />
+                    </TouchableOpacity>
                 )}
-            </ScrollView>
+            />
         </View>
     );
 }
