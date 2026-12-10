@@ -29,7 +29,11 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
 
                     if (!error && data) {
                         if (data.is_active === false) {
-                            await removeAccount(user.id);
+                            const { data: sessionData } = await supabase.auth.getSession();
+                            const expectedEmail = `student_${user.id}@mobile.gkvs.internal`;
+                            if (sessionData?.session?.user?.email?.toLowerCase() === expectedEmail.toLowerCase()) {
+                                await removeAccount(user.id);
+                            }
                         } else if (data.photo_url) {
                             await updateAccountPhoto(user.id, data.photo_url);
                         }

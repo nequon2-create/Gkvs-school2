@@ -44,6 +44,8 @@ export interface CreateProfileResult {
     success: boolean;
     error?: string;
     id?: string;
+    existingId?: string;
+    existingName?: string;
 }
 
 // ==================== Profile View Types ====================

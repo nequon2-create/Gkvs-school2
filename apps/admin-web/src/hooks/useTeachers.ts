@@ -56,9 +56,10 @@ export function useTeachers(): UseTeachersReturn {
 
         const searchLower = query.toLowerCase();
         const filtered = allTeachers.filter(teacher =>
-            teacher.full_name.toLowerCase().includes(searchLower) ||
-            teacher.registration_number.toLowerCase().includes(searchLower) ||
-            teacher.email?.toLowerCase().includes(searchLower)
+            (teacher.full_name || '').toLowerCase().includes(searchLower) ||
+            (teacher.registration_number || '').toLowerCase().includes(searchLower) ||
+            (teacher.login_id || '').toLowerCase().includes(searchLower) ||
+            (teacher.email || '').toLowerCase().includes(searchLower)
         );
 
         console.log(`🔍 Search results: ${filtered.length} teachers`);
@@ -78,10 +79,6 @@ export function useTeachers(): UseTeachersReturn {
             filtered = filtered.filter(t =>
                 t.qualification?.toLowerCase().includes(filters.qualification!.toLowerCase())
             );
-        }
-
-        if (filters.isActive !== undefined) {
-            filtered = filtered.filter((t: any) => t.is_active === filters.isActive);
         }
 
         console.log(`🎯 Filter results: ${filtered.length} teachers`);

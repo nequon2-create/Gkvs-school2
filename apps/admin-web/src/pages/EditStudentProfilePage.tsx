@@ -68,9 +68,10 @@ export function EditStudentProfilePage() {
         setError(null);
 
         try {
+            const cleanLoginId = data.login_id.trim();
             // Prepare update payload
             const updates: any = {
-                full_name: data.full_name,
+                full_name: data.full_name.trim(),
                 gender: data.gender,
                 date_of_birth: data.date_of_birth,
                 parent_name: data.parent_name,
@@ -80,7 +81,7 @@ export function EditStudentProfilePage() {
                 class_id: data.class_id,
                 photo_url: data.photo_url || null,
                 address: data.address || null,
-                login_id: data.login_id,
+                login_id: cleanLoginId,
                 aadhar_number: data.aadhar_number,
                 is_first_admission: data.is_first_admission,
                 past_school_name: data.past_school_name || null,
@@ -105,7 +106,12 @@ export function EditStudentProfilePage() {
 
         } catch (err: any) {
             console.error('Error updating student:', err);
-            setError(err.message);
+            if (err?.code === '23505' || err?.message?.includes('duplicate key')) {
+                setError(`Login ID / Registration Number "${data.login_id.trim()}" is already used by another student.`);
+            } else {
+                setError(err.message);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         } finally {
             setUpdating(false);
         }
@@ -115,7 +121,7 @@ export function EditStudentProfilePage() {
         return <div className="p-8 text-center">Loading student details...</div>;
     }
 
-    if (error) {
+    if (error && !initialData) {
         return (
             <div className="p-8 text-center">
                 <div className="text-red-600 mb-4">Error: {error}</div>
@@ -132,6 +138,12 @@ export function EditStudentProfilePage() {
                 <BackButton to={`/students/${id}`} />
                 <h1 className="text-2xl font-bold">Edit Student Profile</h1>
             </div>
+
+            {error && (
+                <div className="mb-4 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 font-medium">
+                    {error}
+                </div>
+            )}
 
             <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
                 {initialData && (

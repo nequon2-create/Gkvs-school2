@@ -9,7 +9,7 @@ import './PromotionsPage.css';
 export function PromotionsPage() {
     const { classes } = useClasses();
     const { years } = useAcademicYears();
-    const { students, filterStudents } = useStudents();
+    const { students, filterStudents } = useStudents('name');
 
     // Source
     const [sourceYearId, setSourceYearId] = useState('');

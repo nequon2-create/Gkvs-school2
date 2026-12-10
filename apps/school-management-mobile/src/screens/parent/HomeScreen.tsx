@@ -191,23 +191,43 @@ export default function ParentHomeScreen() {
                     .eq('id', user.id)
                     .maybeSingle();
 
-                if (!studentError && (!studentData || studentData.is_active === false)) {
-                    await removeAccount(user.id);
-                    return;
+                if (!studentError && studentData && studentData.is_active === false) {
+                    const { data: sessionData } = await supabase.auth.getSession();
+                    const expectedEmail = `student_${user.id}@mobile.gkvs.internal`;
+                    if (sessionData?.session?.user?.email?.toLowerCase() === expectedEmail.toLowerCase()) {
+                        await removeAccount(user.id);
+                        return;
+                    }
                 }
 
-                if (studentData) {
-                    activeClassId = studentData.class_id || user.class_id;
+                // If RLS returned null because the access token just expired or wasn't hydrated, try refreshing silently
+                let resolvedStudentData = studentData;
+                if (!studentError && !studentData) {
+                    const { data: refreshed } = await supabase.auth.refreshSession().catch(() => ({ data: { session: null } }));
+                    if (refreshed?.session) {
+                        const { data: retriedStudent } = await supabase
+                            .from('students')
+                            .select('photo_url, is_active, class_id, academic_year_id, registration_number, roll_number')
+                            .eq('id', user.id)
+                            .maybeSingle();
+                        if (retriedStudent) {
+                            resolvedStudentData = retriedStudent;
+                        }
+                    }
+                }
+
+                if (resolvedStudentData) {
+                    activeClassId = resolvedStudentData.class_id || user.class_id;
                     await syncUserSession({
-                        class_id: studentData.class_id || undefined,
-                        academic_year_id: studentData.academic_year_id || undefined,
-                        registration_number: studentData.registration_number || undefined,
-                        roll_number: studentData.roll_number?.toString() || undefined,
-                        photo_url: studentData.photo_url || undefined,
+                        class_id: resolvedStudentData.class_id || undefined,
+                        academic_year_id: resolvedStudentData.academic_year_id || undefined,
+                        registration_number: resolvedStudentData.registration_number || undefined,
+                        roll_number: resolvedStudentData.roll_number?.toString() || undefined,
+                        photo_url: resolvedStudentData.photo_url || undefined,
                     });
                 }
                 
-                const activePhoto = studentData?.photo_url || user?.photo_url || null;
+                const activePhoto = resolvedStudentData?.photo_url || user?.photo_url || null;
                 setStudentPhoto(activePhoto);
 
                 // Fetch attendance metrics

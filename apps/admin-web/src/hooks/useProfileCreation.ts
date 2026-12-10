@@ -79,16 +79,17 @@ export function useProfileCreation(): UseProfileCreationReturn {
     }, [fetchAcademicYears, fetchClasses]);
 
     const createStudent = async (data: StudentFormData): Promise<CreateProfileResult> => {
+        const cleanLoginId = data.login_id.trim();
         try {
             console.log('🔄 Creating student with data:', data);
 
             // Use login_id as the registration number
-            const registrationNumber = data.login_id;
+            const registrationNumber = cleanLoginId;
             console.log('🔢 Using login_id as student registration number:', registrationNumber);
 
             const studentData = {
                 registration_number: registrationNumber,
-                full_name: data.full_name,
+                full_name: data.full_name.trim(),
                 gender: data.gender,
                 date_of_birth: data.date_of_birth,
                 parent_name: data.parent_name,
@@ -98,7 +99,7 @@ export function useProfileCreation(): UseProfileCreationReturn {
                 class_id: data.class_id,
                 photo_url: data.photo_url || null,
                 address: data.address || null,
-                login_id: data.login_id,
+                login_id: cleanLoginId,
                 password: data.password,
                 aadhar_number: data.aadhar_number,
                 is_first_admission: data.is_first_admission,
@@ -132,6 +133,28 @@ export function useProfileCreation(): UseProfileCreationReturn {
             console.error('Full Error:', err);
             console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
+            if (err?.code === '23505' || err?.message?.includes('duplicate key')) {
+                const { data: existing } = await supabase
+                    .from('students')
+                    .select('id, full_name, registration_number, login_id')
+                    .or(`registration_number.eq.${cleanLoginId},login_id.eq.${cleanLoginId}`)
+                    .maybeSingle();
+
+                if (existing) {
+                    return {
+                        success: false,
+                        existingId: existing.id,
+                        existingName: existing.full_name,
+                        error: `Registration / Login ID "${cleanLoginId}" is already assigned to student "${existing.full_name}". Open their profile to view or edit it, or use a different Login ID.`,
+                    };
+                }
+
+                return {
+                    success: false,
+                    error: `Registration / Login ID "${cleanLoginId}" is already created. Please use a different Login ID.`,
+                };
+            }
+
             return {
                 success: false,
                 error: err?.message || 'Failed to create student',
@@ -140,18 +163,19 @@ export function useProfileCreation(): UseProfileCreationReturn {
     };
 
     const createTeacher = async (data: TeacherFormData): Promise<CreateProfileResult> => {
+        const cleanLoginId = data.login_id.trim();
         try {
             console.log('🔄 Creating teacher with data:', data);
 
             // Use login_id as the registration number for teachers too
-            const registrationNumber = data.login_id;
+            const registrationNumber = cleanLoginId;
             console.log('🔢 Using login_id as teacher registration number:', registrationNumber);
 
             // Map form data to database schema
             const { subject, ...restData } = data;
             const teacherData = {
                 registration_number: registrationNumber,
-                full_name: restData.full_name,
+                full_name: restData.full_name.trim(),
                 gender: restData.gender,
                 date_of_birth: restData.date_of_birth,
                 qualification: restData.qualification,
@@ -160,7 +184,7 @@ export function useProfileCreation(): UseProfileCreationReturn {
                 photo_url: restData.photo_url || null,
                 address: restData.address || null,
                 subjects: subject ? [subject] : [], // Convert subject string to array
-                login_id: restData.login_id,
+                login_id: cleanLoginId,
                 password: restData.password,
             };
 
@@ -189,6 +213,28 @@ export function useProfileCreation(): UseProfileCreationReturn {
             console.error('Hint:', err?.hint);
             console.error('Full Error:', err);
             console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+            if (err?.code === '23505' || err?.message?.includes('duplicate key')) {
+                const { data: existing } = await supabase
+                    .from('teachers')
+                    .select('id, full_name, registration_number, login_id')
+                    .or(`registration_number.eq.${cleanLoginId},login_id.eq.${cleanLoginId}`)
+                    .maybeSingle();
+
+                if (existing) {
+                    return {
+                        success: false,
+                        existingId: existing.id,
+                        existingName: existing.full_name,
+                        error: `Registration / Login ID "${cleanLoginId}" is already assigned to teacher "${existing.full_name}".`,
+                    };
+                }
+
+                return {
+                    success: false,
+                    error: `Registration / Login ID "${cleanLoginId}" is already created. Please use a different Login ID.`,
+                };
+            }
 
             return {
                 success: false,

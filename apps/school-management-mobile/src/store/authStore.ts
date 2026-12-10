@@ -1,26 +1,73 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../config/supabase';
 import { secureStorage } from '../utils/secureStorage';
-import { LoggedInUser } from '../types';
+import { LoggedInUser, MobileAuthSession } from '../types';
 
 const AUTH_STORAGE_KEY = 'school_app_user';
 const ACCOUNTS_STORAGE_KEY = 'school_app_accounts';
 
-async function syncSupabaseSession(user: LoggedInUser | null) {
+function expectedAuthEmail(user: LoggedInUser): string {
+    const prefix = user.role === 'teacher' ? 'teacher' : 'student';
+    return `${prefix}_${user.id}@mobile.gkvs.internal`.toLowerCase();
+}
+
+function isSessionForUser(session: Session | null | undefined, user: LoggedInUser | null | undefined): boolean {
+    if (!session?.user?.email || !user?.id) return false;
+    return session.user.email.toLowerCase() === expectedAuthEmail(user);
+}
+
+function toMobileSession(session: Session | null | undefined): MobileAuthSession | undefined {
+    if (!session?.access_token || !session?.refresh_token) return undefined;
+    return {
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
+    };
+}
+
+/**
+ * Synchronize Supabase auth with `user`, preserving any already-rotated live refresh token
+ * stored by `supabase-js` instead of overwriting it with stale tokens from `user.session`.
+ */
+async function syncSupabaseSession(user: LoggedInUser | null): Promise<MobileAuthSession | undefined> {
     try {
-        if (user?.session?.access_token && user?.session?.refresh_token) {
-            await supabase.auth.setSession({
+        if (!user) {
+            await supabase.auth.signOut().catch(() => undefined);
+            return undefined;
+        }
+
+        const { data: currentData } = await supabase.auth.getSession();
+        const liveSession = currentData?.session;
+
+        if (isSessionForUser(liveSession, user) && liveSession) {
+            const nowSec = Math.floor(Date.now() / 1000);
+            const expiresAt = liveSession.expires_at ?? 0;
+            if (expiresAt > 0 && expiresAt - nowSec < 60) {
+                const { data: refreshed } = await supabase.auth.refreshSession().catch(() => ({ data: { session: null } }));
+                if (refreshed?.session && isSessionForUser(refreshed.session, user)) {
+                    return toMobileSession(refreshed.session);
+                }
+            }
+            return toMobileSession(liveSession);
+        }
+
+        if (user.session?.access_token && user.session?.refresh_token) {
+            const { data: setData, error } = await supabase.auth.setSession({
                 access_token: user.session.access_token,
                 refresh_token: user.session.refresh_token,
             });
-        } else if (!user) {
-            await supabase.auth.signOut();
+            if (!error && setData?.session) {
+                return toMobileSession(setData.session);
+            }
         }
     } catch {
         // Ignore network errors while hydrating offline session
     }
+    return user?.session;
 }
+
+let authSubscriptionRegistered = false;
 
 interface AuthState {
     user: LoggedInUser | null;
@@ -59,8 +106,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             }
 
             await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
-            await syncSupabaseSession(user);
-            set({ user, accounts: updatedAccounts });
+            const latestSession = await syncSupabaseSession(user);
+            const finalUser = latestSession ? { ...user, session: latestSession } : user;
+            const finalAccounts = updatedAccounts.map((a) => (a.id === finalUser.id ? finalUser : a));
+            if (latestSession && latestSession.refresh_token !== user.session?.refresh_token) {
+                await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(finalUser));
+                await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(finalAccounts));
+            }
+            set({ user: finalUser, accounts: finalAccounts });
         } else {
             await secureStorage.removeItem(AUTH_STORAGE_KEY);
             await syncSupabaseSession(null);
@@ -82,16 +135,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
         await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newUser));
         await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
-        await syncSupabaseSession(newUser);
-        set({ user: newUser, accounts: updatedAccounts });
+        const latestSession = await syncSupabaseSession(newUser);
+        const finalUser = latestSession ? { ...newUser, session: latestSession } : newUser;
+        const finalAccounts = updatedAccounts.map((a) => (a.id === finalUser.id ? finalUser : a));
+        set({ user: finalUser, accounts: finalAccounts });
     },
 
     switchAccount: async (userId) => {
         const targetAccount = get().accounts.find((a) => a.id === userId);
         if (targetAccount) {
-            await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(targetAccount));
-            await syncSupabaseSession(targetAccount);
-            set({ user: targetAccount });
+            const latestSession = await syncSupabaseSession(targetAccount);
+            const finalTarget = latestSession ? { ...targetAccount, session: latestSession } : targetAccount;
+            const updatedAccounts = get().accounts.map((a) => (a.id === finalTarget.id ? finalTarget : a));
+            await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(finalTarget));
+            await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
+            set({ user: finalTarget, accounts: updatedAccounts });
         }
     },
 
@@ -163,6 +221,48 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     },
 
     loadUser: async () => {
+        if (!authSubscriptionRegistered) {
+            authSubscriptionRegistered = true;
+            supabase.auth.onAuthStateChange((event, session) => {
+                if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && session?.access_token && session?.refresh_token) {
+                    const emailLower = session.user?.email?.toLowerCase();
+                    if (!emailLower) return;
+
+                    const freshTokens: MobileAuthSession = {
+                        access_token: session.access_token,
+                        refresh_token: session.refresh_token,
+                    };
+
+                    const state = get();
+                    let accountsChanged = false;
+                    const updatedAccounts = state.accounts.map((acc) => {
+                        if (expectedAuthEmail(acc) === emailLower && acc.session?.refresh_token !== freshTokens.refresh_token) {
+                            accountsChanged = true;
+                            return { ...acc, session: freshTokens };
+                        }
+                        return acc;
+                    });
+
+                    let updatedUser = state.user;
+                    let userChanged = false;
+                    if (state.user && expectedAuthEmail(state.user) === emailLower && state.user.session?.refresh_token !== freshTokens.refresh_token) {
+                        updatedUser = { ...state.user, session: freshTokens };
+                        userChanged = true;
+                    }
+
+                    if (userChanged || accountsChanged) {
+                        set({ user: updatedUser, accounts: updatedAccounts });
+                        if (userChanged && updatedUser) {
+                            void secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
+                        }
+                        if (accountsChanged) {
+                            void secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
+                        }
+                    }
+                }
+            });
+        }
+
         try {
             let storedUser = await secureStorage.getItem(AUTH_STORAGE_KEY);
             let storedAccounts = await secureStorage.getItem(ACCOUNTS_STORAGE_KEY);
@@ -187,16 +287,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 }
             }
 
-            const userObj: LoggedInUser | null = storedUser ? JSON.parse(storedUser) : null;
+            let userObj: LoggedInUser | null = storedUser ? JSON.parse(storedUser) : null;
             let accountsArr: LoggedInUser[] = storedAccounts ? JSON.parse(storedAccounts) : [];
 
-            if (userObj && !accountsArr.some((a) => a.id === userObj.id)) {
+            if (userObj && !accountsArr.some((a) => a.id === userObj!.id)) {
                 accountsArr = [userObj, ...accountsArr];
                 await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accountsArr));
             }
 
             if (userObj) {
-                await syncSupabaseSession(userObj);
+                const syncedSession = await syncSupabaseSession(userObj);
+                if (syncedSession && syncedSession.refresh_token !== userObj.session?.refresh_token) {
+                    userObj = { ...userObj, session: syncedSession };
+                    accountsArr = accountsArr.map((a) => (a.id === userObj!.id ? userObj! : a));
+                    await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(userObj));
+                    await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accountsArr));
+                }
             }
 
             set({ user: userObj, accounts: accountsArr, isLoading: false });

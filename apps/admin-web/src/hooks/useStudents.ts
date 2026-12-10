@@ -3,10 +3,14 @@ import { supabase } from '../lib/supabase';
 import { fetchAllPaginated } from '../utils/supabasePagination';
 import type { StudentListItem, FilterOptions } from '../types/list.types';
 
+export type StudentSortOrder = 'newest' | 'name';
+
 interface UseStudentsReturn {
     students: StudentListItem[];
     loading: boolean;
     error: string | null;
+    sortBy: StudentSortOrder;
+    setSortBy: (sort: StudentSortOrder) => void;
     fetchStudents: () => Promise<void>;
     searchStudents: (query: string) => void;
     filterStudents: (filters: FilterOptions) => void;
@@ -14,13 +18,36 @@ interface UseStudentsReturn {
     refreshStudents: () => Promise<void>;
 }
 
-export function useStudents(): UseStudentsReturn {
+function matchesStudentSearch(student: StudentListItem, searchLower: string): boolean {
+    return (
+        (student.full_name || '').toLowerCase().includes(searchLower) ||
+        (student.registration_number || '').toLowerCase().includes(searchLower) ||
+        (student.login_id || '').toLowerCase().includes(searchLower) ||
+        (student.parent_name || '').toLowerCase().includes(searchLower)
+    );
+}
+
+function sortStudentList(list: StudentListItem[], sortBy: StudentSortOrder): StudentListItem[] {
+    const copy = [...list];
+    if (sortBy === 'newest') {
+        return copy.sort((a, b) => {
+            const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+            const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+            if (tb !== ta) return tb - ta;
+            return (a.full_name || '').localeCompare(b.full_name || '');
+        });
+    }
+    return copy.sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
+}
+
+export function useStudents(initialSort: StudentSortOrder = 'newest'): UseStudentsReturn {
     const [students, setStudents] = useState<StudentListItem[]>([]);
     const [allStudents, setAllStudents] = useState<StudentListItem[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [filters, setFilters] = useState<FilterOptions>({});
+    const [sortBy, setSortBy] = useState<StudentSortOrder>(initialSort);
 
     const fetchStudents = useCallback(async () => {
         try {
@@ -137,14 +164,10 @@ export function useStudents(): UseStudentsReturn {
                         // Apply search query locally
                         if (searchQuery.trim()) {
                             const searchLower = searchQuery.toLowerCase();
-                            historicalStudents = historicalStudents.filter(student =>
-                                student.full_name.toLowerCase().includes(searchLower) ||
-                                student.registration_number.toLowerCase().includes(searchLower) ||
-                                student.parent_name?.toLowerCase().includes(searchLower)
-                            );
+                            historicalStudents = historicalStudents.filter(student => matchesStudentSearch(student, searchLower));
                         }
 
-                        setStudents(historicalStudents);
+                        setStudents(sortStudentList(historicalStudents, sortBy));
                         setLoading(false);
                         return;
                     }
@@ -175,15 +198,11 @@ export function useStudents(): UseStudentsReturn {
             // Apply search query locally
             if (searchQuery.trim()) {
                 const searchLower = searchQuery.toLowerCase();
-                result = result.filter(student =>
-                    student.full_name.toLowerCase().includes(searchLower) ||
-                    student.registration_number.toLowerCase().includes(searchLower) ||
-                    student.parent_name?.toLowerCase().includes(searchLower)
-                );
+                result = result.filter(student => matchesStudentSearch(student, searchLower));
             }
 
             if (!isCancelled) {
-                setStudents(result);
+                setStudents(sortStudentList(result, sortBy));
             }
         };
 
@@ -192,7 +211,7 @@ export function useStudents(): UseStudentsReturn {
         return () => {
             isCancelled = true;
         };
-    }, [allStudents, filters, searchQuery]);
+    }, [allStudents, filters, searchQuery, sortBy]);
 
     const deleteStudent = useCallback(async (id: string): Promise<boolean> => {
         try {
@@ -231,6 +250,8 @@ export function useStudents(): UseStudentsReturn {
         students,
         loading,
         error,
+        sortBy,
+        setSortBy,
         fetchStudents,
         searchStudents,
         filterStudents,

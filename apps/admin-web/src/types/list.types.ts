@@ -16,6 +16,7 @@ export interface SearchQuery {
 export interface StudentListItem {
     id: string;
     registration_number: string;
+    login_id?: string | null;
     full_name: string;
     gender: string;
     photo_url?: string;
@@ -40,6 +41,7 @@ export interface StudentListItem {
 export interface TeacherListItem {
     id: string;
     registration_number: string;
+    login_id?: string | null;
     full_name: string;
     gender?: string | null;
     photo_url?: string | null;

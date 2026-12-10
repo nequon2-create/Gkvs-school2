@@ -59,9 +59,10 @@ export function EditTeacherProfilePage() {
         setError(null);
 
         try {
+            const cleanLoginId = data.login_id.trim();
             // Prepare update payload
             const updates: any = {
-                full_name: data.full_name,
+                full_name: data.full_name.trim(),
                 gender: data.gender,
                 date_of_birth: data.date_of_birth,
                 subjects: [data.subject], // Transforming back to array
@@ -70,7 +71,7 @@ export function EditTeacherProfilePage() {
                 email: data.email,
                 photo_url: data.photo_url || null,
                 address: data.address || null,
-                login_id: data.login_id,
+                login_id: cleanLoginId,
                 updated_at: new Date().toISOString(),
             };
 
@@ -89,7 +90,12 @@ export function EditTeacherProfilePage() {
 
         } catch (err: any) {
             console.error('Error updating teacher:', err);
-            setError(err.message);
+            if (err?.code === '23505' || err?.message?.includes('duplicate key')) {
+                setError(`Login ID / Registration Number "${data.login_id.trim()}" is already used by another teacher.`);
+            } else {
+                setError(err.message);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         } finally {
             setUpdating(false);
         }
@@ -99,7 +105,7 @@ export function EditTeacherProfilePage() {
         return <div className="p-8 text-center">Loading teacher details...</div>;
     }
 
-    if (error) {
+    if (error && !initialData) {
         return (
             <div className="p-8 text-center">
                 <div className="text-red-600 mb-4">Error: {error}</div>
@@ -116,6 +122,12 @@ export function EditTeacherProfilePage() {
                 <BackButton to={`/teachers/${id}`} />
                 <h1 className="text-2xl font-bold">Edit Teacher Profile</h1>
             </div>
+
+            {error && (
+                <div className="mb-4 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 font-medium">
+                    {error}
+                </div>
+            )}
 
             <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
                 {initialData && (

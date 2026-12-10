@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStudents } from '../hooks/useStudents';
+import { useStudents, type StudentSortOrder } from '../hooks/useStudents';
 import { BackButton } from '../components/common';
 import { SearchBar } from '../components/features/lists/SearchBar';
 import { StudentFilters } from '../components/features/lists/StudentFilters';
@@ -15,10 +15,12 @@ export function StudentsPage() {
         students,
         loading,
         error,
+        sortBy,
+        setSortBy,
         searchStudents,
         filterStudents,
         deleteStudent,
-    } = useStudents();
+    } = useStudents('newest');
 
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -70,10 +72,19 @@ export function StudentsPage() {
 
             <div className="page-controls">
                 <SearchBar
-                    placeholder="Search by name or registration number..."
+                    placeholder="Search by name, login ID or registration number..."
                     onSearch={handleSearch}
                 />
                 <StudentFilters onFilterChange={handleFilterChange} />
+                <select
+                    className="filter-select"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as StudentSortOrder)}
+                    aria-label="Sort students"
+                >
+                    <option value="newest">Newest First</option>
+                    <option value="name">Name (A–Z)</option>
+                </select>
             </div>
 
             {error && (

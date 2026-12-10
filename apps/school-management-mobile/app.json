@@ -55,7 +55,9 @@
         {
           "photosPermission": "GKVS School needs photo access to save marks cards and homework sheets.",
           "savePhotosPermission": "GKVS School needs permission to save marks card images to your gallery.",
-          "granularPermissions": ["images"]
+          "granularPermissions": [
+            "images"
+          ]
         }
       ]
     ],
