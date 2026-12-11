@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import './LoginPage.css';
@@ -8,8 +8,14 @@ export function LoginPage() {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-    const { signIn } = useAuth();
+    const { signIn, user, loading: authLoading } = useAuth();
     const navigate = useNavigate();
+
+    useEffect(() => {
+        if (!authLoading && user?.role === 'admin') {
+            navigate('/dashboard', { replace: true });
+        }
+    }, [authLoading, user, navigate]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -18,18 +24,18 @@ export function LoginPage() {
 
         try {
             console.log('🔐 Starting sign in process...');
-            await signIn(email, password);
+            await signIn(email.trim(), password);
 
-            // Success - signIn now waits for user data to be loaded
+            // signIn waits for user data & admin verification to complete
             console.log('✅ Sign in successful, user data loaded, navigating to dashboard...');
-            navigate('/dashboard');
+            navigate('/dashboard', { replace: true });
 
         } catch (err: any) {
             console.error('❌ Sign in error:', err);
 
             // Provide specific error messages
             if (err.message?.includes('Invalid login credentials')) {
-                setError('❌ Invalid email or password. Please check and try again.');
+                setError('❌ Invalid admin email or password. Use your Admin Email (not Student/Teacher Login ID), or click "Forgot Password?" below.');
             } else if (err.message?.includes('Email not confirmed')) {
                 setError('❌ Please confirm your email address before logging in.');
             } else if (err.message?.includes('Invalid API key')) {

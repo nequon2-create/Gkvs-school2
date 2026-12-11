@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 
@@ -25,6 +25,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [session, setSession] = useState<Session | null>(null);
     const [loading, setLoading] = useState(true);
+    const signingInRef = useRef(false);
 
     useEffect(() => {
         // Use ONLY onAuthStateChange — do NOT call getSession() separately.
@@ -38,13 +39,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             if (event === 'INITIAL_SESSION') {
                 if (session?.user) {
-                    setTimeout(() => loadUserData(session.user.id), 0);
+                    setTimeout(() => { void loadUserData(session.user.id); }, 0);
                 } else {
                     setLoading(false);
                 }
             } else if (event === 'SIGNED_IN') {
-                if (session?.user) {
-                    setTimeout(() => loadUserData(session.user.id), 0);
+                if (session?.user && !signingInRef.current) {
+                    setTimeout(() => { void loadUserData(session.user.id); }, 0);
                 }
             } else if (event === 'SIGNED_OUT') {
                 // Also fires when a refresh token is invalid/expired (400 error)
@@ -59,38 +60,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return () => subscription.unsubscribe();
     }, []);
 
-    const loadUserData = async (userId: string) => {
+    const loadUserData = async (userId: string): Promise<User | null> => {
         try {
             const { data, error } = await supabase
                 .from('users')
                 .select('id, email, role')
                 .eq('id', userId)
-                .single();
+                .maybeSingle();
 
             if (error) throw error;
+            if (!data) {
+                setUser(null);
+                return null;
+            }
             setUser(data);
+            return data;
         } catch (error) {
             console.error('Error loading user data:', error);
             setUser(null);
+            return null;
         } finally {
             setLoading(false);
         }
     };
 
     const signIn = async (email: string, password: string) => {
+        signingInRef.current = true;
         try {
             setLoading(true);
-            const { error } = await supabase.auth.signInWithPassword({
-                email,
+            const { data, error } = await supabase.auth.signInWithPassword({
+                email: email.trim(),
                 password,
             });
 
             if (error) throw error;
-            // SIGNED_IN event fires automatically → calls loadUserData
+            if (!data.user) {
+                throw new Error('Authentication did not return a user record.');
+            }
+
+            setSession(data.session ?? null);
+            const loadedUser = await loadUserData(data.user.id);
+
+            if (!loadedUser) {
+                await supabase.auth.signOut().catch(() => undefined);
+                throw new Error('Administrator profile not found for this email.');
+            }
+
+            if (loadedUser.role !== 'admin') {
+                await supabase.auth.signOut().catch(() => undefined);
+                setUser(null);
+                throw new Error('This account does not have Administrator access. Please sign in with an admin email.');
+            }
         } catch (error: any) {
             setLoading(false);
             console.error('Sign in error:', error);
             throw error;
+        } finally {
+            signingInRef.current = false;
         }
     };
 
