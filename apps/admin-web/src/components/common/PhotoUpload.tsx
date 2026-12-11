@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { Camera, UploadCloud, X, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { compressImageFile, LONG_CACHE_CONTROL } from '../../utils/imageCompression';
 import './PhotoUpload.css';
 
 interface PhotoUploadProps {
@@ -32,14 +33,18 @@ export function PhotoUpload({
 
         try {
             setUploading(true);
-            const fileExt = file.name.split('.').pop();
+            const optimizedFile = await compressImageFile(file, { maxDimension: 600, quality: 0.78 });
+            const fileExt = optimizedFile.name.split('.').pop() || 'webp';
             const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
             const filePath = `${fileName}`;
 
-            // Upload to designated Supabase bucket
+            // Upload to designated Supabase bucket with long-term immutable cache
             const { error: uploadError } = await supabase.storage
                 .from(bucketName)
-                .upload(filePath, file);
+                .upload(filePath, optimizedFile, {
+                    cacheControl: LONG_CACHE_CONTROL,
+                    contentType: optimizedFile.type || undefined,
+                });
 
             if (uploadError) {
                 // Fallback to 'avatars' bucket
@@ -47,7 +52,10 @@ export function PhotoUpload({
                     console.warn(`Upload to ${bucketName} failed, falling back to avatars...`, uploadError);
                     const { error: fallbackError } = await supabase.storage
                         .from('avatars')
-                        .upload(filePath, file);
+                        .upload(filePath, optimizedFile, {
+                            cacheControl: LONG_CACHE_CONTROL,
+                            contentType: optimizedFile.type || undefined,
+                        });
 
                     if (fallbackError) throw fallbackError;
 

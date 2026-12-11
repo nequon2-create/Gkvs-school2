@@ -160,7 +160,7 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['images'],
             allowsEditing: true,
-            quality: 0.7,
+            quality: 0.55,
             base64: true,
         });
 
@@ -180,7 +180,7 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
         const result = await ImagePicker.launchCameraAsync({
             mediaTypes: ['images'],
             allowsEditing: true,
-            quality: 0.7,
+            quality: 0.55,
             base64: true,
         });
 
@@ -220,7 +220,10 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
 
                 const { error: uploadError } = await supabase.storage
                     .from('teacher-gallery')
-                    .upload(filePath, uploadBody, { contentType: `image/${ext}` });
+                    .upload(filePath, uploadBody, {
+                        contentType: `image/${ext}`,
+                        cacheControl: '31536000',
+                    });
 
                 if (uploadError) throw new Error('Image Upload Failed: ' + uploadError.message);
 

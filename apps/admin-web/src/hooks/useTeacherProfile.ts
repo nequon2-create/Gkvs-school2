@@ -102,14 +102,21 @@ export function useTeacherProfile(_teacherId?: string) {
         try {
             setLoading(true);
 
+            const { compressImageFile, LONG_CACHE_CONTROL } = await import('../utils/imageCompression');
+            const optimizedFile = await compressImageFile(file, { maxDimension: 600, quality: 0.78 });
+
             // Upload to Supabase Storage
-            const fileExt = file.name.split('.').pop();
+            const fileExt = optimizedFile.name.split('.').pop() || 'webp';
             const fileName = `${profile.id}-${Date.now()}.${fileExt}`;
             const filePath = `teachers/${fileName}`;
 
             const { error: uploadError } = await supabase.storage
                 .from('profiles')
-                .upload(filePath, file, { upsert: true });
+                .upload(filePath, optimizedFile, {
+                    cacheControl: LONG_CACHE_CONTROL,
+                    contentType: optimizedFile.type || undefined,
+                    upsert: true,
+                });
 
             if (uploadError) throw uploadError;
 

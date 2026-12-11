@@ -158,7 +158,7 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
             mediaTypes: ['images'],
             allowsEditing: true,
             aspect: [1, 1],
-            quality: 0.7,
+            quality: 0.55,
             base64: true,
         });
 
@@ -180,6 +180,7 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
                     .from(bName)
                     .upload(fileName, decode(base64Str), {
                         contentType: 'image/jpeg',
+                        cacheControl: '31536000',
                         upsert: true,
                     });
 

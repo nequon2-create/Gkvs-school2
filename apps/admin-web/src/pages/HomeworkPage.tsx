@@ -170,19 +170,27 @@ export function HomeworkPage() {
             let attachments: string[] = [];
 
             if (attachmentFile) {
-                const ext = attachmentFile.name.split('.').pop() || 'jpg';
+                const { compressImageFile, LONG_CACHE_CONTROL } = await import('../utils/imageCompression');
+                const optimizedAttachment = await compressImageFile(attachmentFile, { maxDimension: 1200, quality: 0.78 });
+                const ext = optimizedAttachment.name.split('.').pop() || 'webp';
                 const fileName = `hw_admin_${Date.now()}.${ext}`;
                 const filePath = `admin/${fileName}`;
 
                 const { error: uploadError } = await supabase.storage
                     .from('teacher-gallery')
-                    .upload(filePath, attachmentFile);
+                    .upload(filePath, optimizedAttachment, {
+                        cacheControl: LONG_CACHE_CONTROL,
+                        contentType: optimizedAttachment.type || undefined,
+                    });
 
                 if (uploadError) {
                     // Fallback to student-gallery if teacher-gallery is restricted
                     const { error: fbErr } = await supabase.storage
                         .from('student-gallery')
-                        .upload(filePath, attachmentFile);
+                        .upload(filePath, optimizedAttachment, {
+                            cacheControl: LONG_CACHE_CONTROL,
+                            contentType: optimizedAttachment.type || undefined,
+                        });
                     if (fbErr) throw new Error('Failed to upload image: ' + uploadError.message);
                     const { data: { publicUrl } } = supabase.storage
                         .from('student-gallery')

@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { compressImageFile, LONG_CACHE_CONTROL } from './imageCompression';
 
 /**
  * Uploads a file to a specific Supabase Storage bucket and returns its public URL.
@@ -15,14 +16,16 @@ export async function uploadFileToStorage(
     customPath?: string
 ): Promise<string> {
     try {
-        const fileExt = file.name.split('.').pop();
+        const optimizedFile = await compressImageFile(file, { maxDimension: 800, quality: 0.78 });
+        const fileExt = optimizedFile.name.split('.').pop() || 'webp';
         const fileName = customPath || `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
 
         // Upload to Supabase Storage
         const { error: uploadError } = await supabase.storage
             .from(bucketName)
-            .upload(fileName, file, {
-                cacheControl: '3600',
+            .upload(fileName, optimizedFile, {
+                cacheControl: LONG_CACHE_CONTROL,
+                contentType: optimizedFile.type || undefined,
                 upsert: true // Overwrite if the file already exists (e.g., for profile pics)
             });
 

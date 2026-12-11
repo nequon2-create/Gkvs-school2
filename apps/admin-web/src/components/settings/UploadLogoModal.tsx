@@ -35,12 +35,18 @@ export function UploadLogoModal({ onClose, onSuccess }: UploadLogoModalProps) {
         setUploading(true);
 
         try {
-            const fileExt = file.name.split('.').pop();
+            const { compressImageFile, LONG_CACHE_CONTROL } = await import('../../utils/imageCompression');
+            const optimizedFile = await compressImageFile(file, { maxDimension: 600, quality: 0.8 });
+            const fileExt = optimizedFile.name.split('.').pop() || 'webp';
             const fileName = `logo-${Date.now()}.${fileExt}`;
 
             const { error: uploadError } = await supabase.storage
                 .from('school-assets')
-                .upload(fileName, file, { upsert: true });
+                .upload(fileName, optimizedFile, {
+                    cacheControl: LONG_CACHE_CONTROL,
+                    contentType: optimizedFile.type || undefined,
+                    upsert: true,
+                });
 
             if (uploadError) throw uploadError;
 
