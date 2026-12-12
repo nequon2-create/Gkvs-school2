@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
-import { BookOpen, Plus, Trash2, Calendar as CalendarIcon, X, Lock, UploadCloud, Clock, Sparkles } from 'lucide-react';
+import { BookOpen, Plus, Trash2, Calendar as CalendarIcon, X, Lock, UploadCloud, Clock, Sparkles, Download } from 'lucide-react';
 import { AppleDatePicker } from '../components/common/AppleDatePicker';
+import { CachedImage } from '../components/common/CachedImage';
+import { downloadCachedMedia, prefetchCachedMedia } from '../utils/mediaCache';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 import './HomeworkPage.css';
 
 interface ClassData {
@@ -129,15 +132,32 @@ export function HomeworkPage() {
         }
     };
 
-    const fetchData = async () => {
+    const fetchData = async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cachedClasses = getWebCache<ClassData[]>('homework_classes', 10 * 60 * 1000);
+                const cachedHomework = getWebCache<Homework[]>('homework_active', 3 * 60 * 1000);
+                if (cachedClasses && cachedHomework) {
+                    setClasses(cachedClasses);
+                    setHomework(cachedHomework);
+                    setLoading(false);
+                    void prefetchCachedMedia(
+                        cachedHomework.flatMap((hw) => hw.attachments || []),
+                        30,
+                    );
+                    return;
+                }
+            }
+
             setLoading(true);
             const { data: classData } = await supabase
                 .from('classes')
                 .select('*')
                 .eq('is_active', true)
                 .order('numeric_value', { ascending: true });
-            setClasses(classData || []);
+            const nextClasses = classData || [];
+            setClasses(nextClasses);
+            setWebCache('homework_classes', nextClasses);
 
             // 48-Hour Auto Cleanup Rule:
             // 1. Delete all homework created older than 48 hours in the database
@@ -155,7 +175,13 @@ export function HomeworkPage() {
                 .order('created_at', { ascending: false });
 
             if (error) throw error;
-            setHomework((hwData as any) || []);
+            const nextHomework = ((hwData as any) || []) as Homework[];
+            setHomework(nextHomework);
+            setWebCache('homework_active', nextHomework);
+            void prefetchCachedMedia(
+                nextHomework.flatMap((hw) => hw.attachments || []),
+                30,
+            );
         } catch (error) {
             console.error('Error fetching homework:', error);
         } finally {
@@ -221,7 +247,8 @@ export function HomeworkPage() {
             setDescription('');
             setAttachmentFile(null);
             setPreviewUrl(null);
-            fetchData();
+            invalidateWebCache('homework_active');
+            fetchData(true);
         } catch (error: any) {
             console.error('Error adding homework:', error);
             alert(error.message || 'Failed to publish homework');
@@ -236,7 +263,11 @@ export function HomeworkPage() {
         try {
             const { error } = await supabase.from('homework').delete().eq('id', id);
             if (error) throw error;
-            setHomework((prev) => prev.filter((hw) => hw.id !== id));
+            setHomework((prev) => {
+                const updated = prev.filter((hw) => hw.id !== id);
+                setWebCache('homework_active', updated);
+                return updated;
+            });
             if (selectedHomework?.id === id) setSelectedHomework(null);
         } catch (error) {
             console.error('Error deleting homework:', error);
@@ -424,10 +455,32 @@ export function HomeworkPage() {
                                 {(selectedHomework as any).attachments &&
                                     (selectedHomework as any).attachments.length > 0 && (
                                         <div style={{ marginTop: '20px' }}>
-                                            <h4 className="instructions-header" style={{ marginBottom: '8px' }}>
-                                                Attached Photo
-                                            </h4>
-                                            <img
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                                <h4 className="instructions-header" style={{ marginBottom: 0 }}>
+                                                    Attached Photo
+                                                </h4>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void downloadCachedMedia((selectedHomework as any).attachments[0], `homework-${selectedHomework.id}.jpg`)}
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '6px',
+                                                        padding: '6px 12px',
+                                                        borderRadius: '8px',
+                                                        border: '1px solid #E2E8F0',
+                                                        background: '#F8FAFC',
+                                                        color: '#0F172A',
+                                                        fontSize: '12px',
+                                                        fontWeight: 600,
+                                                        cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    <Download size={13} />
+                                                    Download File
+                                                </button>
+                                            </div>
+                                            <CachedImage
                                                 src={(selectedHomework as any).attachments[0]}
                                                 alt="Homework Attachment"
                                                 style={{

@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { usePhotoLightbox } from '../context/PhotoLightboxContext';
+import { CachedImage } from '../components/common/CachedImage';
 import { UploadMarksModal } from '../components/marks/UploadMarksModal';
 import { MarksCard } from '../components/marks/MarksCard';
 import { compareKarnatakaExams, getKarnatakaGradeInfo, getKarnatakaPercentage, normalizeExamSlot } from '../utils/karnatakaBoard';
+import { prefetchCachedMedia } from '../utils/mediaCache';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 
 const CLASS_COLORS = [
     'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -61,38 +64,70 @@ export function MarksPage() {
     const [savingWorkspace, setSavingWorkspace] = useState(false);
 
     useEffect(() => {
-        fetchClasses();
-        fetchAcademicYears();
-        fetchAllStudents();
+        void Promise.resolve().then(() => fetchClasses());
+        void Promise.resolve().then(() => fetchAcademicYears());
+        void Promise.resolve().then(() => fetchAllStudents());
     }, []);
 
     const fetchClasses = async () => {
+        const cached = getWebCache<any[]>('marks_classes', 10 * 60 * 1000);
+        if (cached) {
+            setClasses(cached);
+            return;
+        }
         const { data } = await supabase
             .from('classes')
             .select('id, class_name, section, numeric_value')
             .order('numeric_value', { ascending: true });
-        setClasses(data || []);
+        const list = data || [];
+        setClasses(list);
+        setWebCache('marks_classes', list);
     };
 
     const fetchAcademicYears = async () => {
+        const cached = getWebCache<any[]>('marks_academic_years', 10 * 60 * 1000);
+        if (cached) {
+            setAcademicYears(cached);
+            const current = cached.find(y => y.is_current);
+            if (current) {
+                setWorkspaceYear(current.id);
+                setSelectedYear(current.id);
+            } else if (cached.length > 0) {
+                setWorkspaceYear(cached[0].id);
+                setSelectedYear(cached[0].id);
+            }
+            return;
+        }
+
         const { data } = await supabase
             .from('academic_years')
             .select('id, year_name, is_current')
             .order('year_name', { ascending: false });
-        setAcademicYears(data || []);
+        const list = data || [];
+        setAcademicYears(list);
+        setWebCache('marks_academic_years', list);
         
         // Default to current year in workspace
-        const current = data?.find(y => y.is_current);
+        const current = list.find(y => y.is_current);
         if (current) {
             setWorkspaceYear(current.id);
             setSelectedYear(current.id);
-        } else if (data && data.length > 0) {
-            setWorkspaceYear(data[0].id);
-            setSelectedYear(data[0].id);
+        } else if (list.length > 0) {
+            setWorkspaceYear(list[0].id);
+            setSelectedYear(list[0].id);
         }
     };
 
-    const fetchAllStudents = async () => {
+    const fetchAllStudents = async (forceRefresh = false) => {
+        if (!forceRefresh) {
+            const cached = getWebCache<Student[]>('marks_students_averages', 3 * 60 * 1000);
+            if (cached) {
+                setStudents(cached);
+                void prefetchCachedMedia(cached.map((s) => s.photo_url), 40);
+                return;
+            }
+        }
+
         const { data: currentYear } = await supabase
             .from('academic_years')
             .select('id')
@@ -122,6 +157,8 @@ export function MarksPage() {
         }));
 
         setStudents(studentsWithAvg);
+        setWebCache('marks_students_averages', studentsWithAvg);
+        void prefetchCachedMedia(studentsWithAvg.map((s) => s.photo_url), 40);
     };
 
     const handleClassClick = (classId: string) => {
@@ -583,7 +620,8 @@ export function MarksPage() {
             alert(publish ? 'Marks successfully published!' : 'Marks draft saved successfully!');
 
             await fetchWorkspaceExams(selectedClass, workspaceYear);
-            fetchAllStudents();
+            invalidateWebCache('marks_students_averages');
+            fetchAllStudents(true);
             if (!existingExam) {
                 setWorkspaceExam(examId);
             }
@@ -623,7 +661,8 @@ export function MarksPage() {
             setIsSheetGenerated(false);
             setWorkspaceExam('');
             await fetchWorkspaceExams(selectedClass, workspaceYear);
-            fetchAllStudents();
+            invalidateWebCache('marks_students_averages');
+            fetchAllStudents(true);
             alert(`Deleted "${existingExam.exam_name}" marks from all places.`);
         } catch (err) {
             console.error('Error deleting workspace exam marks:', err);
@@ -1599,9 +1638,8 @@ export function MarksPage() {
                                     width: '48px',
                                     height: '48px',
                                     borderRadius: '50%',
-                                    background: student.photo_url
-                                        ? `url(${student.photo_url}) center/cover`
-                                        : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                                    overflow: 'hidden',
+                                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
@@ -1610,13 +1648,22 @@ export function MarksPage() {
                                     fontWeight: '700',
                                     cursor: 'pointer',
                                     transition: 'transform 0.15s',
-                                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+                                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                                    flexShrink: 0,
                                 }}
                                 title="Click to view full photo (WhatsApp style)"
                                 onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.08)')}
                                 onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
                             >
-                                {!student.photo_url && student.full_name.charAt(0).toUpperCase()}
+                                {student.photo_url ? (
+                                    <CachedImage
+                                        src={student.photo_url}
+                                        alt={student.full_name}
+                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                    />
+                                ) : (
+                                    student.full_name.charAt(0).toUpperCase()
+                                )}
                             </div>
                             <div style={{ flex: 1 }}>
                                 <div style={{ fontSize: '15px', fontWeight: '600', color: '#1D1D1F', display: 'flex', alignItems: 'center', gap: '8px' }}>

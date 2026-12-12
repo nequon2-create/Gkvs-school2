@@ -2,7 +2,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { CachedImage } from '../components/common/CachedImage';
+import { prefetchCachedMedia } from '../utils/mediaCache';
 import { fetchAllPaginated } from '../utils/supabasePagination';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 import {
     ChevronLeft,
     Search,
@@ -228,17 +230,24 @@ export function FeeReportsPage() {
     }, [toast]);
 
     useEffect(() => {
-        fetchInitialData();
+        void Promise.resolve().then(() => fetchInitialData());
     }, []);
 
     useEffect(() => {
         if (currentYearId) {
-            fetchAllReportsData();
+            void Promise.resolve().then(() => fetchAllReportsData());
         }
     }, [currentYearId]);
 
     const fetchInitialData = async () => {
         try {
+            const cachedInit = getWebCache<{ classes: ClassItem[]; currentYearId: string }>('fee_reports_init', 5 * 60 * 1000);
+            if (cachedInit) {
+                setClasses(cachedInit.classes);
+                setCurrentYearId(cachedInit.currentYearId);
+                return;
+            }
+
             const [classesRes, yearRes] = await Promise.all([
                 supabase.from('classes').select('id, class_name, section').order('numeric_value', { ascending: true }),
                 supabase.from('academic_years').select('id').eq('is_current', true).single()
@@ -246,6 +255,9 @@ export function FeeReportsPage() {
 
             if (classesRes.data) setClasses(classesRes.data);
             if (yearRes.data) setCurrentYearId(yearRes.data.id);
+            if (classesRes.data && yearRes.data?.id) {
+                setWebCache('fee_reports_init', { classes: classesRes.data, currentYearId: yearRes.data.id });
+            }
         } catch (e) {
             console.error('Error fetching initial data:', e);
         }
@@ -253,6 +265,26 @@ export function FeeReportsPage() {
 
     const fetchAllReportsData = async (isManualRefresh = false) => {
         if (!currentYearId) return;
+        const cacheKey = `fee_reports_${currentYearId}`;
+        if (!isManualRefresh) {
+            const cachedReport = getWebCache<{
+                academicReceipts: FeeReceiptRecord[];
+                itemReceipts: FeeReceiptRecord[];
+                students: StudentFeeDetail[];
+                itemStudents: ItemFeeStudentDetail[];
+            }>(cacheKey, 3 * 60 * 1000);
+            if (cachedReport) {
+                setAcademicReceipts(cachedReport.academicReceipts);
+                setItemReceipts(cachedReport.itemReceipts);
+                setStudents(cachedReport.students);
+                setItemStudents(cachedReport.itemStudents);
+                setLoading(false);
+                setRefreshing(false);
+                void prefetchCachedMedia(cachedReport.students.map((s) => s.photo_url), 40);
+                return;
+            }
+        }
+
         if (isManualRefresh) setRefreshing(true);
         else setLoading(true);
 
@@ -439,6 +471,13 @@ export function FeeReportsPage() {
 
             mappedItems.sort((a, b) => a.full_name.localeCompare(b.full_name));
             setItemStudents(mappedItems);
+            setWebCache(`fee_reports_${currentYearId}`, {
+                academicReceipts: acadRecs,
+                itemReceipts: itemRecs,
+                students: mappedStudents,
+                itemStudents: mappedItems,
+            });
+            void prefetchCachedMedia(mappedStudents.map((s) => s.photo_url), 40);
         } catch (e: any) {
             console.error('Error fetching fee reports data:', e);
             showToast('error', e.message || 'Failed to load fee reports.');
@@ -766,6 +805,7 @@ export function FeeReportsPage() {
 
             if (error) throw error;
 
+            invalidateWebCache('dashboard_overview', 'billing_metrics', `fee_reports_${currentYearId}`);
             showToast('success', `Receipt #${isItem ? (editingReceipt.item_receipt_number ?? editingReceipt.receipt_number) : editingReceipt.receipt_number} updated & student ledger synced.`);
             setEditingReceipt(null);
             await fetchAllReportsData(true);
@@ -794,6 +834,7 @@ export function FeeReportsPage() {
                     .eq('id', rec.id);
 
                 if (error) throw error;
+                invalidateWebCache('dashboard_overview', 'billing_metrics', `fee_reports_${currentYearId}`);
                 showToast('success', willCancel ? `Receipt #${seqNo} marked as Cancelled.` : `Receipt #${seqNo} restored as Active.`);
                 await fetchAllReportsData(true);
             }
@@ -815,6 +856,7 @@ export function FeeReportsPage() {
                     .eq('id', rec.id);
 
                 if (error) throw error;
+                invalidateWebCache('dashboard_overview', 'billing_metrics', `fee_reports_${currentYearId}`);
                 showToast('success', `Receipt #${seqNo} deleted and student balances recalculated.`);
                 await fetchAllReportsData(true);
             }

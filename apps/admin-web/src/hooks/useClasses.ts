@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
+import { getWebCache, invalidateWebCache, invalidateWebCachePrefix, setWebCache } from '../utils/webDataCache';
 import type { Class, CreateClassInput, UpdateClassInput } from '../types/class.types';
 
 export function useClasses() {
@@ -59,7 +59,8 @@ export function useClasses() {
 
             if (insertError) throw insertError;
 
-            invalidateWebCache('classes_all');
+            invalidateWebCache('classes_all', 'classes_page_overview', 'subjects_page_bundle', 'homework_classes', 'leaderboard_classes', 'marks_classes', 'student_attendance_classes', 'fee_reports_init');
+            invalidateWebCachePrefix('class_students_');
             await fetchClasses(true);
             return { success: true };
         } catch (err) {
@@ -83,7 +84,8 @@ export function useClasses() {
 
             if (updateError) throw updateError;
 
-            invalidateWebCache('classes_all');
+            invalidateWebCache('classes_all', 'classes_page_overview', 'subjects_page_bundle', 'homework_classes', 'leaderboard_classes', 'marks_classes', 'student_attendance_classes', 'fee_reports_init');
+            invalidateWebCachePrefix('class_students_');
             await fetchClasses(true);
             return { success: true };
         } catch (err) {
@@ -102,7 +104,8 @@ export function useClasses() {
 
             if (deleteError) throw deleteError;
 
-            invalidateWebCache('classes_all');
+            invalidateWebCache('classes_all', 'classes_page_overview', 'subjects_page_bundle', 'homework_classes', 'leaderboard_classes', 'marks_classes', 'student_attendance_classes', 'fee_reports_init');
+            invalidateWebCachePrefix('class_students_');
             await fetchClasses(true);
             return { success: true };
         } catch (err) {
@@ -126,7 +129,8 @@ export function useClasses() {
 
             if (insertError) throw insertError;
 
-            invalidateWebCache('classes_all');
+            invalidateWebCache('classes_all', 'classes_page_overview', 'subjects_page_bundle', 'homework_classes', 'leaderboard_classes', 'marks_classes', 'student_attendance_classes', 'fee_reports_init');
+            invalidateWebCachePrefix('class_students_');
             await fetchClasses(true);
             return { success: true };
         } catch (err) {

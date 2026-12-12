@@ -19,6 +19,7 @@ import { supabase } from '../../config/supabase';
 import { CachedImage } from '../../components/CachedImage';
 import { formatLocalDate } from '../../utils/dateUtils';
 import { compareKarnatakaExams, getKarnatakaGradeInfo, getKarnatakaPercentage, normalizeExamSlot } from '../../utils/karnatakaBoard';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 
 interface SchoolClass {
     id: string;
@@ -127,8 +128,29 @@ export default function TeacherMarksScreen() {
         }, 140);
     };
 
-    const loadInitialData = async () => {
+    const loadInitialData = async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cached = await getCachedData<{ classes: SchoolClass[]; academicYears: AcademicYear[] }>(
+                    'teacher_marks_shared',
+                    'init_meta',
+                );
+                if (cached?.data) {
+                    const clsList = cached.data.classes;
+                    const yrList = cached.data.academicYears;
+                    setClasses(clsList);
+                    if (clsList.length > 0) setSelectedClassId(clsList[0].id);
+                    setAcademicYears(yrList);
+                    const curYr = yrList.find(y => y.is_current) || yrList[0];
+                    if (curYr) setSelectedYearId(curYr.id);
+                    setLoadingInit(false);
+                    if (isCacheFresh(cached.updatedAt, 10 * 60 * 1000)) {
+                        setRefreshing(false);
+                        return;
+                    }
+                }
+            }
+
             setLoadingInit(true);
             // Fetch classes
             const { data: classData, error: classError } = await supabase
@@ -137,9 +159,10 @@ export default function TeacherMarksScreen() {
                 .order('numeric_value', { ascending: true });
             
             if (classError) throw classError;
-            setClasses(classData || []);
-            if (classData && classData.length > 0) {
-                setSelectedClassId(classData[0].id);
+            const clsList = classData || [];
+            setClasses(clsList);
+            if (clsList.length > 0) {
+                setSelectedClassId(clsList[0].id);
             }
 
             // Fetch academic years
@@ -149,11 +172,16 @@ export default function TeacherMarksScreen() {
                 .order('year_name', { ascending: false });
 
             if (yearError) throw yearError;
-            setAcademicYears(yearData || []);
-            const currentYear = yearData?.find(y => y.is_current) || yearData?.[0];
+            const yrList = yearData || [];
+            setAcademicYears(yrList);
+            const currentYear = yrList.find(y => y.is_current) || yrList[0];
             if (currentYear) {
                 setSelectedYearId(currentYear.id);
             }
+            await setCachedData('teacher_marks_shared', 'init_meta', {
+                classes: clsList,
+                academicYears: yrList,
+            });
         } catch (err) {
             console.error('Error loading initial data:', err);
             Alert.alert('Error', 'Failed to load classes or academic years.');
@@ -182,6 +210,13 @@ export default function TeacherMarksScreen() {
 
     const fetchSubjectsForClass = async (classId: string) => {
         try {
+            const cached = await getCachedData<Subject[]>('teacher_marks_shared', `subjects_${classId}`);
+            if (cached?.data && isCacheFresh(cached.updatedAt, 10 * 60 * 1000)) {
+                setSubjects(cached.data);
+                setSelectedSubjectIds(cached.data.length > 0 ? [cached.data[0].id] : []);
+                return;
+            }
+
             const { data, error } = await supabase
                 .from('subjects')
                 .select('id, subject_name, subject_code, class_id')
@@ -200,6 +235,7 @@ export default function TeacherMarksScreen() {
 
             setSubjects(unique);
             setSelectedSubjectIds(unique.length > 0 ? [unique[0].id] : []);
+            await setCachedData('teacher_marks_shared', `subjects_${classId}`, unique);
         } catch (err) {
             console.error('Error fetching subjects:', err);
         }

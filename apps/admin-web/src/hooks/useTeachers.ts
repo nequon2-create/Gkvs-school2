@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
+import { prefetchCachedMedia } from '../utils/mediaCache';
 import type { TeacherListItem, FilterOptions } from '../types/list.types';
 
 interface UseTeachersReturn {
@@ -32,6 +33,7 @@ export function useTeachers(): UseTeachersReturn {
                     setAllTeachers(cached);
                     setTeachers(cached);
                     setLoading(false);
+                    void prefetchCachedMedia(cached.map((t) => t.photo_url), 40);
                     return;
                 }
             }
@@ -55,6 +57,7 @@ export function useTeachers(): UseTeachersReturn {
             setWebCache('teachers_all', list);
             setAllTeachers(list);
             setTeachers(list);
+            void prefetchCachedMedia(list.map((t) => t.photo_url), 40);
         } catch (err: any) {
             const errorMessage = err.message || 'Failed to fetch teachers';
             setError(errorMessage);
@@ -113,7 +116,7 @@ export function useTeachers(): UseTeachersReturn {
             if (deleteError) throw deleteError;
 
             console.log('✅ Teacher deleted successfully');
-            invalidateWebCache('teachers_all');
+            invalidateWebCache('teachers_all', 'dashboard_overview', 'subjects_page_bundle');
             await fetchTeachers(true);
             return true;
         } catch (err: any) {

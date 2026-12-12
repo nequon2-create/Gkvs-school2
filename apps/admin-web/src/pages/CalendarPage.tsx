@@ -10,6 +10,9 @@ import {
     Trash2 
 } from 'lucide-react';
 import { uploadFileToStorage } from '../utils/storage';
+import { CachedImage } from '../components/common/CachedImage';
+import { prefetchCachedMedia } from '../utils/mediaCache';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 import './CalendarPage.css';
 
 interface DBEvent {
@@ -50,8 +53,21 @@ export function CalendarPage() {
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
-    const fetchEvents = useCallback(async () => {
+    const fetchEvents = useCallback(async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cached = getWebCache<DBEvent[]>('events_all', 5 * 60 * 1000);
+                if (cached) {
+                    setEvents(cached);
+                    setLoading(false);
+                    void prefetchCachedMedia(
+                        cached.flatMap((ev) => ev.images || []),
+                        30,
+                    );
+                    return;
+                }
+            }
+
             setLoading(true);
             const { data, error } = await supabase
                 .from('events')
@@ -59,7 +75,13 @@ export function CalendarPage() {
                 .order('date', { ascending: true });
 
             if (error) throw error;
-            setEvents(data || []);
+            const list = data || [];
+            setEvents(list);
+            setWebCache('events_all', list);
+            void prefetchCachedMedia(
+                list.flatMap((ev) => ev.images || []),
+                30,
+            );
         } catch (err: any) {
             console.error('Error fetching events:', err);
             setError(err.message || 'Failed to load events.');
@@ -69,7 +91,7 @@ export function CalendarPage() {
     }, []);
 
     useEffect(() => {
-        fetchEvents();
+        void Promise.resolve().then(() => fetchEvents());
     }, [fetchEvents]);
 
     const fileToBase64 = (file: File): Promise<string> => {
@@ -168,7 +190,8 @@ export function CalendarPage() {
             }
 
             setIsDrawerOpen(false);
-            fetchEvents();
+            invalidateWebCache('events_all');
+            fetchEvents(true);
         } catch (err: any) {
             console.error('Error saving event:', err);
             alert('Failed to save event: ' + err.message);
@@ -191,7 +214,8 @@ export function CalendarPage() {
             if (error) throw error;
             alert('Event deleted successfully!');
             setIsDrawerOpen(false);
-            fetchEvents();
+            invalidateWebCache('events_all');
+            fetchEvents(true);
         } catch (err: any) {
             console.error('Error deleting event:', err);
             alert('Failed to delete event: ' + err.message);
@@ -409,7 +433,7 @@ export function CalendarPage() {
                                 </div>
                                 {imagePreview && (
                                     <div className="drawer-preview-box">
-                                        <img src={imagePreview} alt="Event Preview" className="drawer-preview-img" />
+                                        <CachedImage src={imagePreview} alt="Event Preview" className="drawer-preview-img" />
                                         <button
                                             type="button"
                                             onClick={() => {

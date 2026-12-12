@@ -8,6 +8,7 @@ import {
     ResponsiveContainer,
 } from 'recharts';
 import { ArrowLeft } from 'lucide-react';
+import { CachedImage } from '../components/common/CachedImage';
 
 interface Teacher {
     id: string;
@@ -248,9 +249,8 @@ export function TeacherProfilePage() {
                         width: '120px',
                         height: '120px',
                         borderRadius: '50%',
-                        background: teacher.photo_url
-                            ? `url(${teacher.photo_url}) center/cover`
-                            : 'linear-gradient(135deg, #FF9F43 0%, #FF6B6B 100%)',
+                        overflow: 'hidden',
+                        background: 'linear-gradient(135deg, #FF9F43 0%, #FF6B6B 100%)',
                         border: '4px solid #fff',
                         margin: '0 auto 16px',
                         display: 'flex',
@@ -261,7 +261,15 @@ export function TeacherProfilePage() {
                         fontWeight: '700',
                     }}
                 >
-                    {!teacher.photo_url && teacher.full_name.charAt(0).toUpperCase()}
+                    {teacher.photo_url ? (
+                        <CachedImage
+                            src={teacher.photo_url}
+                            alt={teacher.full_name}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                    ) : (
+                        teacher.full_name.charAt(0).toUpperCase()
+                    )}
                 </div>
 
                 <h1

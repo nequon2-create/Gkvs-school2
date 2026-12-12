@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { CreateExamModal } from '../components/exams/CreateExamModal';
 import { EditExamModal } from '../components/exams/EditExamModal';
 import { ExamDetailsModal } from '../components/exams/ExamDetailsModal';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 import { Edit2, Trash2 } from 'lucide-react';
 
 interface ExamTimetable {
@@ -31,11 +32,20 @@ export function ExamsPage() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        fetchExams();
+        void Promise.resolve().then(() => fetchExams());
     }, []);
 
-    const fetchExams = async () => {
+    const fetchExams = async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cached = getWebCache<ExamTimetable[]>('exam_timetables_all', 5 * 60 * 1000);
+                if (cached) {
+                    setExams(cached);
+                    setLoading(false);
+                    return;
+                }
+            }
+
             setLoading(true);
             const oneMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
@@ -61,7 +71,9 @@ export function ExamsPage() {
                 .order('start_date', { ascending: true });
 
             if (error) throw error;
-            setExams(data || []);
+            const list = data || [];
+            setExams(list);
+            setWebCache('exam_timetables_all', list);
         } catch (err) {
             console.error('Error fetching exams:', err);
         } finally {
@@ -75,7 +87,11 @@ export function ExamsPage() {
         try {
             const { error } = await supabase.from('exam_timetables').delete().eq('id', id);
             if (error) throw error;
-            setExams((prev) => prev.filter((ex) => ex.id !== id));
+            setExams((prev) => {
+                const updated = prev.filter((ex) => ex.id !== id);
+                setWebCache('exam_timetables_all', updated);
+                return updated;
+            });
             if (selectedExam === id) setSelectedExam(null);
             if (editingExamId === id) setEditingExamId(null);
         } catch (err: any) {
@@ -333,7 +349,8 @@ export function ExamsPage() {
                     onClose={() => setShowCreate(false)}
                     onSuccess={() => {
                         setShowCreate(false);
-                        fetchExams();
+                        invalidateWebCache('exam_timetables_all');
+                        fetchExams(true);
                     }}
                 />
             )}
@@ -343,7 +360,10 @@ export function ExamsPage() {
                 <ExamDetailsModal
                     examId={selectedExam}
                     onClose={() => setSelectedExam(null)}
-                    onUpdate={fetchExams}
+                    onUpdate={() => {
+                        invalidateWebCache('exam_timetables_all');
+                        void fetchExams(true);
+                    }}
                     onEdit={() => setEditingExamId(selectedExam)}
                 />
             )}
@@ -355,7 +375,8 @@ export function ExamsPage() {
                     onClose={() => setEditingExamId(null)}
                     onSuccess={() => {
                         setEditingExamId(null);
-                        fetchExams();
+                        invalidateWebCache('exam_timetables_all');
+                        fetchExams(true);
                     }}
                 />
             )}

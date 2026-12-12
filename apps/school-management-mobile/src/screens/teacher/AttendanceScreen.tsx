@@ -7,7 +7,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
-import { CachedImage } from '../../components/CachedImage';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 import { Student, SchoolClass } from '../../types';
 
 type StudentWithStatus = Student & { status: 'present' | 'absent' | 'late' | 'none' };
@@ -29,46 +30,92 @@ export default function TeacherAttendanceScreen() {
         return `${year}-${month}-${day}`;
     };
 
-    const fetchClasses = async () => {
+    const fetchClasses = async (forceRefresh = false) => {
+        const cacheScope = user?.id || 'shared';
+        if (!forceRefresh) {
+            const cached = await getCachedData<SchoolClass[]>(cacheScope, 'teacher_att_classes');
+            if (cached?.data) {
+                setClasses(cached.data);
+                setLoading(false);
+                if (isCacheFresh(cached.updatedAt, 10 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+        }
+
         const { data } = await supabase
             .from('classes')
             .select('*')
             .order('numeric_value', { ascending: true })
             .order('class_name', { ascending: true });
-        setClasses(data ?? []);
+        const list = data ?? [];
+        setClasses(list);
+        await setCachedData(cacheScope, 'teacher_att_classes', list);
         setLoading(false); setRefreshing(false);
     };
 
     const fetchStudents = async (cls: SchoolClass, dateObj: Date = selectedDate) => {
+        const cacheScope = user?.id || 'shared';
+        const dateStr = getDbDateString(dateObj);
+        const rosterCacheKey = `teacher_att_roster_${cls.id}`;
+
+        const cachedRoster = await getCachedData<Student[]>(cacheScope, rosterCacheKey);
+        if (cachedRoster?.data) {
+            void Promise.all(
+                cachedRoster.data
+                    .map((s) => s.photo_url)
+                    .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                    .slice(0, 40)
+                    .map((url) => getCachedMediaUri(url)),
+            );
+        }
+
         setLoading(true);
         try {
-            const dateStr = getDbDateString(dateObj);
+            let studs = cachedRoster && isCacheFresh(cachedRoster.updatedAt, 5 * 60 * 1000)
+                ? cachedRoster.data
+                : null;
 
-            const { data: currentYear } = await supabase
-                .from('academic_years')
-                .select('id')
-                .eq('is_current', true)
-                .maybeSingle();
+            if (!studs) {
+                const { data: currentYear } = await supabase
+                    .from('academic_years')
+                    .select('id')
+                    .eq('is_current', true)
+                    .maybeSingle();
 
-            const yearId = currentYear?.id;
+                const yearId = currentYear?.id;
 
-            let studentsQuery = supabase
-                .from('students')
-                .select('*')
-                .eq('class_id', cls.id)
-                .eq('is_active', true)
-                .order('roll_number');
+                let studentsQuery = supabase
+                    .from('students')
+                    .select('*')
+                    .eq('class_id', cls.id)
+                    .eq('is_active', true)
+                    .order('roll_number');
 
-            if (yearId) {
-                studentsQuery = studentsQuery.or(`academic_year_id.eq.${yearId},academic_year_id.is.null`);
+                if (yearId) {
+                    studentsQuery = studentsQuery.or(`academic_year_id.eq.${yearId},academic_year_id.is.null`);
+                }
+
+                const { data: fetchedStuds } = await studentsQuery;
+                studs = fetchedStuds ?? [];
+                await setCachedData(cacheScope, rosterCacheKey, studs);
+                void Promise.all(
+                    studs
+                        .map((s) => s.photo_url)
+                        .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                        .slice(0, 40)
+                        .map((url) => getCachedMediaUri(url)),
+                );
             }
 
-            const [{ data: studs }, { data: existing }] = await Promise.all([
-                studentsQuery,
-                supabase.from('student_attendance').select('*').eq('class_id', cls.id).eq('date', dateStr)
-            ]);
+            const { data: existing } = await supabase
+                .from('student_attendance')
+                .select('*')
+                .eq('class_id', cls.id)
+                .eq('date', dateStr);
 
-            const studentsWithStatus: StudentWithStatus[] = (studs ?? []).map((s) => {
+            const studentsWithStatus: StudentWithStatus[] = studs.map((s) => {
                 const att = existing?.find((a) => a.student_id === s.id);
                 let status: 'present' | 'absent' | 'none' = 'none';
                 if (att) {
@@ -87,11 +134,11 @@ export default function TeacherAttendanceScreen() {
 
     useEffect(() => {
         const timer = setTimeout(() => {
-            void fetchClasses();
+            void fetchClasses(false);
         }, 0);
         return () => clearTimeout(timer);
     }, []);
-    const onRefresh = () => { setRefreshing(true); void fetchClasses(); };
+    const onRefresh = () => { setRefreshing(true); void fetchClasses(true); };
 
     const toggleStatus = (studentId: string, newStatus: 'present' | 'absent') => {
         setStudents((prev) =>

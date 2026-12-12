@@ -3,6 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { usePhotoLightbox } from '../context/PhotoLightboxContext';
+import { CachedImage } from '../components/common/CachedImage';
+import { prefetchCachedMedia } from '../utils/mediaCache';
+import { getWebCache, setWebCache } from '../utils/webDataCache';
 
 const CLASS_GRADIENTS = [
     'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -40,10 +43,20 @@ export function ClassesPage() {
     const [classCounts, setClassCounts] = useState<{ [key: string]: number }>({});
 
     const loadClassStudents = useCallback(async (classId: string) => {
+        const cacheKey = `class_students_${classId}`;
+        const cached = getWebCache<{ className: string; students: Student[] }>(cacheKey, 5 * 60 * 1000);
+        setSelectedClass(classId);
+
+        if (cached) {
+            setClassName(cached.className);
+            setStudents(cached.students);
+            setLoading(false);
+            void prefetchCachedMedia(cached.students.map((s) => s.photo_url), 40);
+            return;
+        }
+
         setLoading(true);
         try {
-            setSelectedClass(classId);
-
             // Fetch class details
             const { data: clsData } = await supabase
                 .from('classes')
@@ -51,10 +64,11 @@ export function ClassesPage() {
                 .eq('id', classId)
                 .single();
 
-            if (clsData) {
-                setClassName(
-                    `Class ${clsData.class_name}${clsData.section ? ` - ${clsData.section}` : ''}`
-                );
+            const nextClassLabel = clsData
+                ? `Class ${clsData.class_name}${clsData.section ? ` - ${clsData.section}` : ''}`
+                : '';
+            if (nextClassLabel) {
+                setClassName(nextClassLabel);
             }
 
             const { data: currentYear } = await supabase
@@ -73,7 +87,13 @@ export function ClassesPage() {
                 .eq('is_active', true)
                 .order('full_name');
 
-            setStudents(studentsData || []);
+            const nextStudents = studentsData || [];
+            setStudents(nextStudents);
+            setWebCache(cacheKey, {
+                className: nextClassLabel,
+                students: nextStudents,
+            });
+            void prefetchCachedMedia(nextStudents.map((s) => s.photo_url), 40);
         } catch (err) {
             console.error('Error loading class students:', err);
         } finally {
@@ -82,12 +102,12 @@ export function ClassesPage() {
     }, []);
 
     useEffect(() => {
-        fetchClassesAndCounts();
+        void Promise.resolve().then(() => fetchClassesAndCounts());
     }, []);
 
     useEffect(() => {
         if (classIdParam) {
-            loadClassStudents(classIdParam);
+            void Promise.resolve().then(() => loadClassStudents(classIdParam));
         } else {
             setSelectedClass(null);
             setStudents([]);
@@ -96,6 +116,17 @@ export function ClassesPage() {
     }, [classIdParam, loadClassStudents]);
 
     const fetchClassesAndCounts = async () => {
+        const cachedOverview = getWebCache<{ dbClasses: any[]; classCounts: { [key: string]: number } }>(
+            'classes_page_overview',
+            5 * 60 * 1000,
+        );
+        if (cachedOverview) {
+            setDbClasses(cachedOverview.dbClasses);
+            setClassCounts(cachedOverview.classCounts);
+            setLoading(false);
+            return;
+        }
+
         setLoading(true);
         try {
             // First get the current academic year
@@ -128,6 +159,10 @@ export function ClassesPage() {
                     counts[cls.id] = count || 0;
                 }
                 setClassCounts(counts);
+                setWebCache('classes_page_overview', {
+                    dbClasses: classesData,
+                    classCounts: counts,
+                });
             }
         } catch (err) {
             console.error('Error fetching classes:', err);
@@ -241,9 +276,8 @@ export function ClassesPage() {
                                     width: '56px',
                                     height: '56px',
                                     borderRadius: '50%',
-                                    background: student.photo_url
-                                        ? `url(${student.photo_url}) center/cover`
-                                        : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                                    overflow: 'hidden',
+                                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
@@ -253,13 +287,22 @@ export function ClassesPage() {
                                     border: '3px solid rgba(0,0,0,0.05)',
                                     cursor: 'pointer',
                                     transition: 'transform 0.15s',
-                                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+                                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                                    flexShrink: 0,
                                 }}
                                 title="Click to view full photo (WhatsApp style)"
                                 onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.08)')}
                                 onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
                             >
-                                {!student.photo_url && student.full_name.charAt(0).toUpperCase()}
+                                {student.photo_url ? (
+                                    <CachedImage
+                                        src={student.photo_url}
+                                        alt={student.full_name}
+                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                    />
+                                ) : (
+                                    student.full_name.charAt(0).toUpperCase()
+                                )}
                             </div>
                             <div style={{ flex: 1 }}>
                                 <div style={{ fontSize: '17px', fontWeight: '600', color: '#1D1D1F', marginBottom: '4px' }}>

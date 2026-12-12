@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import { invalidateWebCache } from '../utils/webDataCache';
+import { invalidateWebCache, invalidateWebCachePrefix } from '../utils/webDataCache';
 import type { AcademicYear } from '../types/academic-years.types';
 import type { StudentFormData, TeacherFormData, CreateProfileResult } from '../types/profile.types';
 import { cleanPhone } from '../utils/validation';
@@ -120,7 +120,8 @@ export function useProfileCreation(): UseProfileCreationReturn {
             }
 
             console.log('✅ Student created successfully:', result);
-            invalidateWebCache('students_all');
+            invalidateWebCache('students_all', 'dashboard_overview', 'classes_page_overview', 'student_attendance_classes', 'marks_students_averages', 'certifications_directory');
+            invalidateWebCachePrefix('class_students_', 'fee_reports_', 'leaderboard_');
             return {
                 success: true,
                 id: result.id,
@@ -202,7 +203,7 @@ export function useProfileCreation(): UseProfileCreationReturn {
             }
 
             console.log('✅ Teacher created successfully:', result);
-            invalidateWebCache('teachers_all');
+            invalidateWebCache('teachers_all', 'dashboard_overview', 'subjects_page_bundle');
             return {
                 success: true,
                 id: result.id,

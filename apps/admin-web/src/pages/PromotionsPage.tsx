@@ -5,6 +5,7 @@ import { useAcademicYears } from '../hooks/useAcademicYears';
 import { useStudents } from '../hooks/useStudents';
 import { BackButton } from '../components/common';
 import { CachedImage } from '../components/common/CachedImage';
+import { invalidateWebCache, invalidateWebCachePrefix } from '../utils/webDataCache';
 import './PromotionsPage.css';
 
 export function PromotionsPage() {
@@ -86,6 +87,8 @@ export function PromotionsPage() {
 
             if (error) throw error;
 
+            invalidateWebCache('students_all', 'dashboard_overview', 'classes_page_overview', 'student_attendance_classes', 'marks_students_averages', 'certifications_directory');
+            invalidateWebCachePrefix('class_students_', 'fee_reports_', 'leaderboard_');
             setMessage({ type: 'success', text: `Successfully promoted ${selectedStudentIds.length} students!` });
 
             // Refresh list by triggering filter again

@@ -4,6 +4,8 @@ import { buildStudentDocumentTitle } from '../utils/printDocumentTitle';
 import { executePrintWithLayout, type PrintLayoutSettings } from '../utils/printLayout';
 import { PrintOptionsModal } from '../components/shared/PrintOptionsModal';
 import { CachedImage } from '../components/common/CachedImage';
+import { prefetchCachedMedia } from '../utils/mediaCache';
+import { getWebCache, setWebCache } from '../utils/webDataCache';
 import {
     Trophy,
     GraduationCap,
@@ -149,10 +151,25 @@ export function CertificationPage() {
     }, [toast]);
 
     useEffect(() => {
-        fetchStudentsDirectory();
+        void Promise.resolve().then(() => fetchStudentsDirectory());
     }, []);
 
     const fetchStudentsDirectory = async () => {
+        const cached = getWebCache<{ students: StudentRecord[]; yearName: string }>(
+            'certifications_directory',
+            5 * 60 * 1000,
+        );
+        if (cached) {
+            setStudents(cached.students);
+            if (cached.yearName) {
+                setCurrentYearName(cached.yearName);
+                setForm(prev => ({ ...prev, academicYear: cached.yearName }));
+            }
+            setLoadingStudents(false);
+            void prefetchCachedMedia(cached.students.map((s) => s.photo_url), 40);
+            return;
+        }
+
         setLoadingStudents(true);
         try {
             const [yearRes, studentsRes] = await Promise.all([
@@ -173,13 +190,17 @@ export function CertificationPage() {
             ]);
 
             if (studentsRes.error) throw studentsRes.error;
-            setStudents((studentsRes.data || []) as unknown as StudentRecord[]);
+            const list = (studentsRes.data || []) as unknown as StudentRecord[];
+            setStudents(list);
 
             const activeYear = (yearRes.data || []).find(y => y.is_current) || (yearRes.data || [])[0];
-            if (activeYear?.year_name) {
-                setCurrentYearName(activeYear.year_name);
-                setForm(prev => ({ ...prev, academicYear: activeYear.year_name }));
+            const yearName = activeYear?.year_name || '';
+            if (yearName) {
+                setCurrentYearName(yearName);
+                setForm(prev => ({ ...prev, academicYear: yearName }));
             }
+            setWebCache('certifications_directory', { students: list, yearName });
+            void prefetchCachedMedia(list.map((s) => s.photo_url), 40);
         } catch (err) {
             console.error('Error loading students:', err);
             showToast('error', 'Failed to load student directory.');

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
 import { usePhotoLightbox } from '../../context/PhotoLightboxContext';
+import { CachedImage } from '../common/CachedImage';
 import { Edit2, Save, X, Printer, Trash2, CheckCircle2, AlertTriangle, Award } from 'lucide-react';
 import { buildStudentDocumentTitle } from '../../utils/printDocumentTitle';
 import { executePrintWithLayout, type PrintLayoutSettings } from '../../utils/printLayout';
@@ -600,9 +601,8 @@ export function MarksCard({
                             width: '82px',
                             height: '82px',
                             borderRadius: '16px',
-                            background: student?.photo_url
-                                ? `url(${student.photo_url}) center/cover`
-                                : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                            overflow: 'hidden',
+                            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -610,9 +610,18 @@ export function MarksCard({
                             fontSize: '32px',
                             fontWeight: 700,
                             cursor: 'pointer',
+                            flexShrink: 0,
                         }}
                     >
-                        {!student?.photo_url && student?.full_name?.charAt(0).toUpperCase()}
+                        {student?.photo_url ? (
+                            <CachedImage
+                                src={student.photo_url}
+                                alt={student.full_name}
+                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                        ) : (
+                            student?.full_name?.charAt(0).toUpperCase()
+                        )}
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', alignItems: 'center', width: '100%' }}>
                         <div>

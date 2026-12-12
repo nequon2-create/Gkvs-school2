@@ -22,6 +22,7 @@ import {
 } from '../components/shared/OfficialReceiptSheet';
 import { PrintOptionsModal } from '../components/shared/PrintOptionsModal';
 import { type PrintLayoutSettings } from '../utils/printLayout';
+import { invalidateWebCache, invalidateWebCachePrefix } from '../utils/webDataCache';
 import './CreateReceiptPage.css';
 
 interface StudentData {
@@ -570,6 +571,8 @@ export function CreateReceiptPage() {
 
                     const { error } = await supabase.from('fee_receipts').insert([insertPayload]);
                     if (error) throw error;
+                    invalidateWebCache('dashboard_overview', 'billing_metrics');
+                    invalidateWebCachePrefix('fee_reports_');
                 }
 
                 const savedSnapshot: OfficialReceiptData = {
@@ -687,6 +690,8 @@ export function CreateReceiptPage() {
 
                 const { error } = await supabase.from('fee_receipts').insert(payloads);
                 if (error) throw error;
+                invalidateWebCache('dashboard_overview', 'billing_metrics');
+                invalidateWebCachePrefix('fee_reports_');
             } else {
                 selectedAncillaryEntries.forEach((_, idx) => createdNumbers.push(baseSeq + idx));
             }

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { BackButton } from '../components/common';
+import { CachedImage } from '../components/common/CachedImage';
 
 interface Teacher {
     id: string;
@@ -270,14 +271,21 @@ export function TeacherAttendancePage() {
                                 {/* Avatar */}
                                 <div style={{
                                     width: '44px', height: '44px', borderRadius: '50%', flexShrink: 0,
-                                    background: teacher.photo_url
-                                        ? `url(${teacher.photo_url}) center/cover no-repeat`
-                                        : 'linear-gradient(135deg,#A855F7,#EC4899)',
+                                    overflow: 'hidden',
+                                    background: 'linear-gradient(135deg,#A855F7,#EC4899)',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     color: '#fff', fontSize: '16px', fontWeight: '700',
                                 }}
                                 >
-                                    {!teacher.photo_url && teacher.full_name.charAt(0).toUpperCase()}
+                                    {teacher.photo_url ? (
+                                        <CachedImage
+                                            src={teacher.photo_url}
+                                            alt={teacher.full_name}
+                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                        />
+                                    ) : (
+                                        teacher.full_name.charAt(0).toUpperCase()
+                                    )}
                                 </div>
 
                                 {/* Info */}

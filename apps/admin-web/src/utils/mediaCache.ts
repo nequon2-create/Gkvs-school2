@@ -70,6 +70,19 @@ export async function getCachedMediaObjectUrl(remoteUrl: string): Promise<string
     return task;
 }
 
+export async function prefetchCachedMedia(
+    urls: Array<string | null | undefined>,
+    limit = 40,
+): Promise<void> {
+    if (typeof window === 'undefined') return;
+    const unique = Array.from(
+        new Set(urls.filter((u): u is string => isCacheableRemoteMedia(u))),
+    ).slice(0, limit);
+    if (unique.length === 0) return;
+
+    await Promise.allSettled(unique.map((url) => getCachedMediaObjectUrl(url)));
+}
+
 export async function downloadCachedMedia(remoteUrl: string, fileName?: string): Promise<void> {
     const resolved = await getCachedMediaObjectUrl(remoteUrl);
     const link = document.createElement('a');

@@ -119,16 +119,26 @@ export function PhotoLightboxProvider({ children }: { children: React.ReactNode 
                                 width: '42px',
                                 height: '42px',
                                 borderRadius: '50%',
-                                background: photoData.photoUrl ? `url(${photoData.photoUrl}) center/cover` : 'linear-gradient(135deg, #0071E3, #4facfe)',
+                                overflow: 'hidden',
+                                background: 'linear-gradient(135deg, #0071E3, #4facfe)',
                                 border: '1.5px solid rgba(255,255,255,0.4)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 color: '#fff',
                                 fontWeight: '700',
-                                fontSize: '17px'
+                                fontSize: '17px',
+                                flexShrink: 0,
                             }}>
-                                {!photoData.photoUrl && photoData.title.charAt(0).toUpperCase()}
+                                {photoData.photoUrl ? (
+                                    <CachedImage
+                                        src={photoData.photoUrl}
+                                        alt={photoData.title}
+                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                    />
+                                ) : (
+                                    photoData.title.charAt(0).toUpperCase()
+                                )}
                             </div>
                             <div>
                                 <div style={{ color: '#FFFFFF', fontSize: '18px', fontWeight: '700', letterSpacing: '-0.2px', display: 'flex', alignItems: 'center', gap: '8px' }}>

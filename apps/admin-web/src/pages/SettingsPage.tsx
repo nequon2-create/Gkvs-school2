@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { getWebCache, setWebCache } from '../utils/webDataCache';
 import { EditSchoolModal } from '../components/settings/EditSchoolModal';
 import { UploadLogoModal } from '../components/settings/UploadLogoModal';
 import { ChangePasswordModal } from '../components/settings/ChangePasswordModal';
@@ -72,6 +73,12 @@ export function SettingsPage() {
 
     const fetchStorageUsage = async () => {
         try {
+            const cached = getWebCache<StorageUsage>('settings_storage_usage', 5 * 60 * 1000);
+            if (cached) {
+                setStorageUsage(cached);
+                return;
+            }
+
             // Get real database usage
             const { count: studentCount } = await supabase
                 .from('students')
@@ -106,7 +113,7 @@ export function SettingsPage() {
 
             const filePercentage = (totalFileSize / 1024) * 100;
 
-            setStorageUsage({
+            const nextUsage: StorageUsage = {
                 database: {
                     used: Math.round(estimatedDbSize),
                     total: 500,
@@ -117,7 +124,9 @@ export function SettingsPage() {
                     total: 1024,
                     percentage: Math.round(filePercentage),
                 },
-            });
+            };
+            setStorageUsage(nextUsage);
+            setWebCache('settings_storage_usage', nextUsage);
 
             console.log('✅ Storage usage updated');
         } catch (err) {

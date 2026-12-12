@@ -7,8 +7,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '../../config/supabase';
-import { CachedImage } from '../../components/CachedImage';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
 import { SoundEffects, SoundRef } from '../../components/SoundEffects';
+import { useAuthStore } from '../../store/authStore';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 
 const { width, height } = Dimensions.get('window');
 
@@ -117,6 +119,7 @@ const getCardRankStyles = (rank: number) => {
 };
 
 export default function TeacherLeaderboardScreen({ navigation }: any) {
+    const { user } = useAuthStore();
     const soundRef = useRef<SoundRef>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -135,7 +138,24 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
     const [cardScale] = useState(() => new Animated.Value(0.3));
     const [cardRotation] = useState(() => new Animated.Value(0));
 
-    const fetchClasses = async () => {
+    const fetchClasses = async (forceRefresh = false) => {
+        const cacheScope = user?.id || 'shared';
+        if (!forceRefresh) {
+            const cached = await getCachedData<{ classes: SchoolClass[]; yearId: string | null }>(
+                cacheScope,
+                'teacher_arena_classes',
+            );
+            if (cached?.data) {
+                setClasses(cached.data.classes);
+                setActiveYearId(cached.data.yearId);
+                setLoading(false);
+                if (isCacheFresh(cached.updatedAt, 10 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+        }
+
         setLoading(true);
         try {
             // Fetch current active year
@@ -167,6 +187,10 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
                 return (a.class_name || '').localeCompare(b.class_name || '');
             });
             setClasses(sortedClasses);
+            await setCachedData(cacheScope, 'teacher_arena_classes', {
+                classes: sortedClasses,
+                yearId,
+            });
         } catch (e) {
             console.error('Error fetching classes:', e);
         } finally {
@@ -183,12 +207,34 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
     }, []);
 
     const handleClassSelect = async (cls: SchoolClass) => {
+        const cacheScope = user?.id || 'shared';
         setSelectedClass(cls);
-        setLeaderboard([]);
-        setActiveExam(null);
         setSelectedStudent(null);
         setCardFlipped(false);
-        setLoading(true);
+
+        const cachedBoard = await getCachedData<{ activeExam: Exam; leaderboard: LeaderboardStudent[] }>(
+            cacheScope,
+            `teacher_arena_class_${cls.id}`,
+        );
+        if (cachedBoard?.data) {
+            setActiveExam(cachedBoard.data.activeExam);
+            setLeaderboard(cachedBoard.data.leaderboard);
+            setLoading(false);
+            void Promise.all(
+                cachedBoard.data.leaderboard
+                    .map((row) => row.photo_url)
+                    .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                    .slice(0, 30)
+                    .map((url) => getCachedMediaUri(url)),
+            );
+            if (isCacheFresh(cachedBoard.updatedAt, 5 * 60 * 1000)) {
+                return;
+            }
+        } else {
+            setLeaderboard([]);
+            setActiveExam(null);
+            setLoading(true);
+        }
 
         try {
             // 1. Fetch active students in class
@@ -236,7 +282,7 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
             if (filteredExams.length > 0) {
                 const latestExam = filteredExams[0];
                 setActiveExam(latestExam);
-                fetchLeaderboard(latestExam.id, cls.id);
+                fetchLeaderboard(latestExam.id, cls.id, latestExam);
             } else {
                 setLoading(false);
             }
@@ -246,7 +292,7 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
         }
     };
 
-    const fetchLeaderboard = async (examId: string, classId: string) => {
+    const fetchLeaderboard = async (examId: string, classId: string, examObj?: Exam) => {
         setLoading(true);
         try {
             const { data: arenaRows, error } = await supabase.rpc('get_class_arena_leaderboard', {
@@ -271,6 +317,20 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
                 }));
 
             setLeaderboard(rankedList);
+            const examToCache = examObj || activeExam;
+            if (examToCache) {
+                await setCachedData(user?.id || 'shared', `teacher_arena_class_${classId}`, {
+                    activeExam: examToCache,
+                    leaderboard: rankedList,
+                });
+            }
+            void Promise.all(
+                rankedList
+                    .map((row) => row.photo_url)
+                    .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                    .slice(0, 30)
+                    .map((url) => getCachedMediaUri(url)),
+            );
         } catch (e) {
             console.error('Error fetching leaderboard:', e);
         } finally {

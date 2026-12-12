@@ -5,6 +5,8 @@ import { Trophy, ChevronLeft, Volume2, BookOpen, BarChart2, User, Settings, Refr
 import { playFlipSound, playCardOpenSound } from '../utils/audio';
 import { usePhotoLightbox } from '../context/PhotoLightboxContext';
 import { CachedImage } from '../components/common/CachedImage';
+import { prefetchCachedMedia } from '../utils/mediaCache';
+import { getWebCache, setWebCache } from '../utils/webDataCache';
 import hackerCardImg from '../assets/hacker_card.png';
 import './LeaderboardPage.css';
 
@@ -79,10 +81,18 @@ export function LeaderboardPage() {
     const [currentYearId, setCurrentYearId] = useState<string | null>(null);
 
     useEffect(() => {
-        fetchClasses();
+        void Promise.resolve().then(() => fetchClasses());
     }, []);
 
     const fetchClasses = async () => {
+        const cached = getWebCache<{ classes: SchoolClass[]; yearId: string | null }>('leaderboard_classes', 5 * 60 * 1000);
+        if (cached) {
+            setCurrentYearId(cached.yearId);
+            setClasses(cached.classes);
+            setLoading(false);
+            return;
+        }
+
         setLoading(true);
         try {
             // Fetch current academic year first
@@ -115,6 +125,7 @@ export function LeaderboardPage() {
                     return (a.class_name || '').localeCompare(b.class_name || '', undefined, { numeric: true });
                 });
                 setClasses(sorted);
+                setWebCache('leaderboard_classes', { classes: sorted, yearId });
             }
         } catch (error) {
             console.error('Error fetching classes:', error);
@@ -124,12 +135,23 @@ export function LeaderboardPage() {
     };
 
     const handleClassSelect = async (cls: SchoolClass) => {
-        setLoading(true);
+        const classCacheKey = `leaderboard_class_${cls.id}`;
+        const cachedClassBoard = getWebCache<{ exam: Exam; leaderboard: LeaderboardStudent[] }>(classCacheKey, 5 * 60 * 1000);
         setSelectedClass(cls);
-        setLeaderboard([]);
-        setActiveExam(null);
         setSelectedStudent(null);
         setCardFlipped(false);
+
+        if (cachedClassBoard) {
+            setActiveExam(cachedClassBoard.exam);
+            setLeaderboard(cachedClassBoard.leaderboard);
+            setLoading(false);
+            void prefetchCachedMedia(cachedClassBoard.leaderboard.map((s) => s.photo_url), 40);
+            return;
+        }
+
+        setLoading(true);
+        setLeaderboard([]);
+        setActiveExam(null);
         
         try {
             // 1. Fetch active students in class
@@ -178,7 +200,7 @@ export function LeaderboardPage() {
                 // Auto-select latest published exam with marks
                 const latestExam = filteredExams[0];
                 setActiveExam(latestExam);
-                await fetchLeaderboard(latestExam.id, cls.id);
+                await fetchLeaderboard(latestExam.id, cls.id, latestExam);
             } else {
                 setLoading(false);
             }
@@ -188,7 +210,7 @@ export function LeaderboardPage() {
         }
     };
 
-    const fetchLeaderboard = async (examId: string, classId: string) => {
+    const fetchLeaderboard = async (examId: string, classId: string, examObj?: Exam) => {
         setLoading(true);
         try {
             // 1. Fetch active students in class
@@ -288,6 +310,14 @@ export function LeaderboardPage() {
             }));
 
             setLeaderboard(rankedList);
+            const examToCache = examObj || activeExam;
+            if (examToCache) {
+                setWebCache(`leaderboard_class_${classId}`, {
+                    exam: examToCache,
+                    leaderboard: rankedList,
+                });
+            }
+            void prefetchCachedMedia(rankedList.map((s) => s.photo_url), 40);
         } catch (err) {
             console.error('Error fetching leaderboard:', err);
         } finally {

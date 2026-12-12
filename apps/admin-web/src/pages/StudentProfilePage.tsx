@@ -2,6 +2,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { usePhotoLightbox } from '../context/PhotoLightboxContext';
+import { CachedImage } from '../components/common/CachedImage';
 import {
     XAxis,
     YAxis,
@@ -457,9 +458,8 @@ export function StudentProfilePage() {
                         width: '120px',
                         height: '120px',
                         borderRadius: '50%',
-                        background: student.photo_url
-                            ? `url(${student.photo_url}) center/cover`
-                            : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                        overflow: 'hidden',
+                        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
                         border: '4px solid #fff',
                         margin: '0 auto 16px',
                         display: 'flex',
@@ -476,7 +476,15 @@ export function StudentProfilePage() {
                     onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.05)')}
                     onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
                 >
-                    {!student.photo_url && student.full_name.charAt(0).toUpperCase()}
+                    {student.photo_url ? (
+                        <CachedImage
+                            src={student.photo_url}
+                            alt={student.full_name}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                    ) : (
+                        student.full_name.charAt(0).toUpperCase()
+                    )}
                 </div>
 
                 <h1

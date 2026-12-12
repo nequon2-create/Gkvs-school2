@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchAllPaginated } from '../utils/supabasePagination';
-import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
+import { getWebCache, invalidateWebCache, invalidateWebCachePrefix, setWebCache } from '../utils/webDataCache';
+import { prefetchCachedMedia } from '../utils/mediaCache';
 import type { StudentListItem, FilterOptions } from '../types/list.types';
 
 export type StudentSortOrder = 'newest' | 'name';
@@ -61,6 +62,7 @@ export function useStudents(initialSort: StudentSortOrder = 'newest'): UseStuden
                 if (cached) {
                     setAllStudents(cached);
                     setLoading(false);
+                    void prefetchCachedMedia(cached.map((s) => s.photo_url), 40);
                     return;
                 }
             }
@@ -108,6 +110,7 @@ export function useStudents(initialSort: StudentSortOrder = 'newest'): UseStuden
             const typed = data as StudentListItem[];
             setWebCache('students_all', typed);
             setAllStudents(typed);
+            void prefetchCachedMedia(typed.map((s) => s.photo_url), 40);
         } catch (err: any) {
             const errorMessage = err.message || 'Failed to fetch students';
             setError(errorMessage);
@@ -244,7 +247,8 @@ export function useStudents(initialSort: StudentSortOrder = 'newest'): UseStuden
             }
 
             console.log('✅ Student permanently deleted');
-            invalidateWebCache('students_all');
+            invalidateWebCache('students_all', 'dashboard_overview', 'classes_page_overview', 'student_attendance_classes', 'marks_students_averages', 'certifications_directory');
+            invalidateWebCachePrefix('class_students_', 'fee_reports_', 'leaderboard_');
             await fetchStudents(true);
             return true;
         } catch (err: any) {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
+import { getWebCache, invalidateWebCache, invalidateWebCachePrefix, setWebCache } from '../utils/webDataCache';
 import type { AcademicYear, CreateAcademicYearInput, UpdateAcademicYearInput } from '../types/academic-years.types';
 
 interface UseAcademicYearsReturn {
@@ -75,7 +75,8 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (insertError) throw insertError;
 
-            invalidateWebCache('academic_years_all');
+            invalidateWebCache('academic_years_all', 'dashboard_overview', 'billing_metrics', 'fee_reports_init', 'marks_academic_years', 'leaderboard_classes', 'certifications_directory', 'student_attendance_classes');
+            invalidateWebCachePrefix('fee_reports_', 'class_students_', 'leaderboard_');
             await fetchYears(true);
             return { success: true };
         } catch (err) {
@@ -104,7 +105,8 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (updateError) throw updateError;
 
-            invalidateWebCache('academic_years_all');
+            invalidateWebCache('academic_years_all', 'dashboard_overview', 'billing_metrics', 'fee_reports_init', 'marks_academic_years', 'leaderboard_classes', 'certifications_directory', 'student_attendance_classes');
+            invalidateWebCachePrefix('fee_reports_', 'class_students_', 'leaderboard_');
             await fetchYears(true);
             return { success: true };
         } catch (err) {
@@ -123,7 +125,8 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (deleteError) throw deleteError;
 
-            invalidateWebCache('academic_years_all');
+            invalidateWebCache('academic_years_all', 'dashboard_overview', 'billing_metrics', 'fee_reports_init', 'marks_academic_years', 'leaderboard_classes', 'certifications_directory', 'student_attendance_classes');
+            invalidateWebCachePrefix('fee_reports_', 'class_students_', 'leaderboard_');
             await fetchYears(true);
             return { success: true };
         } catch (err) {
@@ -149,7 +152,8 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (updateError) throw updateError;
 
-            invalidateWebCache('academic_years_all');
+            invalidateWebCache('academic_years_all', 'dashboard_overview', 'billing_metrics', 'fee_reports_init', 'marks_academic_years', 'leaderboard_classes', 'certifications_directory', 'student_attendance_classes');
+            invalidateWebCachePrefix('fee_reports_', 'class_students_', 'leaderboard_');
             await fetchYears(true);
             return { success: true };
         } catch (err) {

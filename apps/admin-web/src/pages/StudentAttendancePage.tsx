@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { BackButton } from '../components/common';
+import { getWebCache, setWebCache } from '../utils/webDataCache';
 
 interface ClassItem {
     id: string;
@@ -15,11 +16,14 @@ export function StudentAttendancePage() {
     const [classes, setClasses] = useState<ClassItem[]>([]);
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        fetchClasses();
-    }, []);
-
     const fetchClasses = async () => {
+        const cached = getWebCache<ClassItem[]>('student_attendance_classes', 5 * 60 * 1000);
+        if (cached) {
+            setClasses(cached);
+            setLoading(false);
+            return;
+        }
+
         setLoading(true);
         try {
             const { data: currentYear } = await supabase
@@ -40,12 +44,17 @@ export function StudentAttendancePage() {
                 _count: Number(row.student_count) || 0,
             }));
             setClasses(classesWithCounts);
+            setWebCache('student_attendance_classes', classesWithCounts);
         } catch (err) {
             console.error('Error fetching classes:', err);
         } finally {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        void Promise.resolve().then(() => fetchClasses());
+    }, []);
 
     return (
         <div style={{ padding: '32px' }}>

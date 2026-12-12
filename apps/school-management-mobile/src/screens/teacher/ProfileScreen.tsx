@@ -6,10 +6,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
-import { CachedImage } from '../../components/CachedImage';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
 import { Teacher } from '../../types';
 import { LineChart } from 'react-native-chart-kit';
 import { LegalPrivacyModal } from '../../components/LegalPrivacyModal';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 
 export default function TeacherProfileScreen() {
     const { user, logout } = useAuthStore();
@@ -20,16 +21,39 @@ export default function TeacherProfileScreen() {
     const [chartData, setChartData] = useState<any>(null);
     const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'deletion' | null>(null);
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (forceRefresh = false) => {
         if (!user?.id) { setLoading(false); return; }
         try {
+            const cached = await getCachedData<{
+                teacher: Teacher | null;
+                classCount: number;
+                chartData: any;
+            }>(user.id, 'teacher_profile_data');
+            if (cached?.data) {
+                setTeacher(cached.data.teacher);
+                setClassCount(cached.data.classCount);
+                setChartData(cached.data.chartData);
+                setLoading(false);
+                if (cached.data.teacher?.photo_url) {
+                    void getCachedMediaUri(cached.data.teacher.photo_url);
+                }
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 5 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             const { data } = await supabase
                 .from('teachers').select('*').eq('id', user.id).maybeSingle();
             setTeacher(data);
+            if (data?.photo_url) {
+                void getCachedMediaUri(data.photo_url);
+            }
 
             const { count } = await supabase
                 .from('classes').select('id', { count: 'exact', head: true }).eq('class_teacher_id', user.id);
-            setClassCount(count ?? 0);
+            const resolvedClassCount = count ?? 0;
+            setClassCount(resolvedClassCount);
 
             // Fetch attendance for performance graph (last 6 months)
             const sixMonthsAgo = new Date();
@@ -69,7 +93,7 @@ export default function TeacherProfileScreen() {
                 dataPts.push(stats.total > 0 ? Math.round((stats.present / stats.total) * 100) : 0);
             });
 
-            setChartData({
+            const nextChart = {
                 labels,
                 datasets: [
                     {
@@ -78,6 +102,12 @@ export default function TeacherProfileScreen() {
                         strokeWidth: 3
                     }
                 ]
+            };
+            setChartData(nextChart);
+            await setCachedData(user.id, 'teacher_profile_data', {
+                teacher: data,
+                classCount: resolvedClassCount,
+                chartData: nextChart,
             });
         } catch (e) {
             console.error('Error fetching data:', e);
@@ -89,11 +119,11 @@ export default function TeacherProfileScreen() {
 
     useEffect(() => {
         const timer = setTimeout(() => {
-            void fetchData();
+            void fetchData(false);
         }, 0);
         return () => clearTimeout(timer);
     }, [fetchData]);
-    const onRefresh = () => { setRefreshing(true); void fetchData(); };
+    const onRefresh = () => { setRefreshing(true); void fetchData(true); };
 
     const handleLogout = () => {
         if (Platform.OS === 'web') {

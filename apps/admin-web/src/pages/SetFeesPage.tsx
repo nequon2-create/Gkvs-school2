@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fetchAllPaginated } from '../utils/supabasePagination';
+import { invalidateWebCache, invalidateWebCachePrefix } from '../utils/webDataCache';
 import {
     ChevronLeft,
     ChevronRight,
@@ -260,6 +261,10 @@ export function SetFeesPage() {
     const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
 
     const showToast = (type: 'success' | 'error', message: string) => {
+        if (type === 'success') {
+            invalidateWebCache('dashboard_overview', 'billing_metrics');
+            invalidateWebCachePrefix('fee_reports_');
+        }
         setToast({ type, message });
     };
 

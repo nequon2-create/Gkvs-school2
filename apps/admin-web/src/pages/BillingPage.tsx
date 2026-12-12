@@ -11,6 +11,7 @@ import {
     Sparkles
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { getWebCache, setWebCache } from '../utils/webDataCache';
 import './BillingPage.css';
 
 export function BillingPage() {
@@ -28,11 +29,16 @@ export function BillingPage() {
         activeYearName: ''
     });
 
-    useEffect(() => {
-        fetchQuickBillingMetrics();
-    }, []);
+    const fetchQuickBillingMetrics = async (forceRefresh = false) => {
+        if (!forceRefresh) {
+            const cached = getWebCache<typeof stats>('billing_metrics', 3 * 60 * 1000);
+            if (cached) {
+                setStats(cached);
+                setLoadingStats(false);
+                return;
+            }
+        }
 
-    const fetchQuickBillingMetrics = async () => {
         setLoadingStats(true);
         try {
             const { data: currentYear } = await supabase
@@ -56,12 +62,14 @@ export function BillingPage() {
 
                 if (metricsErr) throw metricsErr;
 
-                setStats({
+                const nextStats = {
                     totalCollected: Number(metrics?.totalCollected) || 0,
                     totalPending: Number(metrics?.totalPending) || 0,
                     receiptCount: receiptCount || 0,
                     activeYearName: yearName
-                });
+                };
+                setStats(nextStats);
+                setWebCache('billing_metrics', nextStats);
             }
         } catch (err) {
             console.error('Error fetching billing quick stats:', err);
@@ -69,6 +77,10 @@ export function BillingPage() {
             setLoadingStats(false);
         }
     };
+
+    useEffect(() => {
+        void Promise.resolve().then(() => fetchQuickBillingMetrics());
+    }, []);
 
     return (
         <div className="billing-page">

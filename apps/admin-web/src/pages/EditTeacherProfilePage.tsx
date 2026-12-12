@@ -87,7 +87,7 @@ export function EditTeacherProfilePage() {
 
             if (updateError) throw updateError;
 
-            invalidateWebCache('teachers_all');
+            invalidateWebCache('teachers_all', 'dashboard_overview', 'subjects_page_bundle');
             navigate(`/teachers/${id}`, { replace: true });
 
         } catch (err: any) {

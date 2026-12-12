@@ -19,6 +19,7 @@ import {
 import { StatCard, QuickActionButton } from '../components/shared';
 import { supabase } from '../lib/supabase';
 import { fetchAllPaginated } from '../utils/supabasePagination';
+import { getWebCache, setWebCache } from '../utils/webDataCache';
 import './Dashboard.css';
 
 interface DashboardStats {
@@ -70,7 +71,7 @@ export function Dashboard() {
     const [hoverAttendanceIndex, setHoverAttendanceIndex] = useState<number | null>(null);
 
     useEffect(() => {
-        fetchDashboardStats();
+        void Promise.resolve().then(() => fetchDashboardStats());
     }, []);
 
     const getMonthsList = () => {
@@ -89,8 +90,29 @@ export function Dashboard() {
         return result;
     };
 
-    const fetchDashboardStats = async () => {
+    const fetchDashboardStats = async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cached = getWebCache<{
+                    stats: DashboardStats;
+                    currentYearId: string | null;
+                    monthlyFeeTrends: { month: string; amount: number }[];
+                    transactions: Transaction[];
+                    attendanceMonthTrends: { day: string; percentage: number }[];
+                    weeklyPeakAttendance: { day: string; percentage: number }[];
+                }>('dashboard_overview', 3 * 60 * 1000);
+                if (cached) {
+                    setStats(cached.stats);
+                    setCurrentYearId(cached.currentYearId);
+                    setMonthlyFeeTrends(cached.monthlyFeeTrends);
+                    setTransactions(cached.transactions);
+                    setAttendanceMonthTrends(cached.attendanceMonthTrends);
+                    setWeeklyPeakAttendance(cached.weeklyPeakAttendance);
+                    setLoading(false);
+                    return;
+                }
+            }
+
             setLoading(true);
 
             // Fetch current academic year
@@ -122,13 +144,14 @@ export function Dashboard() {
             });
             if (metricsErr) throw metricsErr;
 
-            setStats({
+            const nextStats: DashboardStats = {
                 totalStudents: studentsCount || 0,
                 totalTeachers: teachersCount || 0,
                 totalClasses: classesCount || 0,
                 collectedFees: Number(billingMetrics?.totalCollected) || 0,
                 pendingFees: Number(billingMetrics?.totalPending) || 0
-            });
+            };
+            setStats(nextStats);
 
             // Process monthly collection trends (last 6 months, paginated)
             const monthsList = getMonthsList();
@@ -232,15 +255,23 @@ export function Dashboard() {
                 { num: 4, label: 'Thu' },
                 { num: 5, label: 'Fri' },
             ];
-            setWeeklyPeakAttendance(
-                weekdays.map(({ num, label }) => {
-                    const bucket = weekdayTotals[num];
-                    return {
-                        day: label,
-                        percentage: bucket.count > 0 ? Math.round(bucket.sum / bucket.count) : 0,
-                    };
-                })
-            );
+            const nextWeeklyPeak = weekdays.map(({ num, label }) => {
+                const bucket = weekdayTotals[num];
+                return {
+                    day: label,
+                    percentage: bucket.count > 0 ? Math.round(bucket.sum / bucket.count) : 0,
+                };
+            });
+            setWeeklyPeakAttendance(nextWeeklyPeak);
+
+            setWebCache('dashboard_overview', {
+                stats: nextStats,
+                currentYearId: yearId,
+                monthlyFeeTrends: feeTrendsData,
+                transactions: (recentReceipts as any) || [],
+                attendanceMonthTrends: attendanceTrendsData,
+                weeklyPeakAttendance: nextWeeklyPeak,
+            });
 
         } catch (error) {
             console.error('Error fetching dashboard stats:', error);

@@ -13,6 +13,7 @@ import {
     CheckCircle2
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { getWebCache, setWebCache } from '../utils/webDataCache';
 import './SubjectsPage.css';
 
 interface SubjectRow {
@@ -96,10 +97,25 @@ export function SubjectsPage() {
     }, [toast]);
 
     useEffect(() => {
-        fetchAllData();
+        void Promise.resolve().then(() => fetchAllData());
     }, []);
 
-    const fetchAllData = async () => {
+    const fetchAllData = async (forceRefresh = false) => {
+        if (!forceRefresh) {
+            const cached = getWebCache<{
+                subjects: SubjectRow[];
+                classes: SchoolClass[];
+                teachers: TeacherOption[];
+            }>('subjects_page_bundle', 5 * 60 * 1000);
+            if (cached) {
+                setSubjects(cached.subjects);
+                setClasses(cached.classes);
+                setTeachers(cached.teachers);
+                setLoading(false);
+                return;
+            }
+        }
+
         setLoading(true);
         try {
             const [subjRes, classRes, teachRes] = await Promise.all([
@@ -121,9 +137,18 @@ export function SubjectsPage() {
             if (classRes.error) throw classRes.error;
             if (teachRes.error) throw teachRes.error;
 
-            setSubjects((subjRes.data as unknown as SubjectRow[]) || []);
-            setClasses(classRes.data || []);
-            setTeachers(teachRes.data || []);
+            const nextSubjects = (subjRes.data as unknown as SubjectRow[]) || [];
+            const nextClasses = classRes.data || [];
+            const nextTeachers = teachRes.data || [];
+
+            setSubjects(nextSubjects);
+            setClasses(nextClasses);
+            setTeachers(nextTeachers);
+            setWebCache('subjects_page_bundle', {
+                subjects: nextSubjects,
+                classes: nextClasses,
+                teachers: nextTeachers,
+            });
         } catch (err: any) {
             console.error('Error loading subjects:', err);
             setToast({ type: 'error', message: err.message || 'Failed to load subjects.' });
@@ -213,10 +238,13 @@ export function SubjectsPage() {
                 }
 
                 const updated = data[0] as unknown as SubjectRow;
-                setSubjects((prev) =>
-                    prev.map((item) => (item.id === updated.id ? updated : item))
-                        .sort((a, b) => a.subject_name.localeCompare(b.subject_name))
-                );
+                setSubjects((prev) => {
+                    const next = prev
+                        .map((item) => (item.id === updated.id ? updated : item))
+                        .sort((a, b) => a.subject_name.localeCompare(b.subject_name));
+                    setWebCache('subjects_page_bundle', { subjects: next, classes, teachers });
+                    return next;
+                });
                 setToast({ type: 'success', message: `Updated "${updated.subject_name}"` });
             } else {
                 const { data, error } = await supabase
@@ -230,9 +258,11 @@ export function SubjectsPage() {
                 }
 
                 const created = data[0] as unknown as SubjectRow;
-                setSubjects((prev) =>
-                    [...prev, created].sort((a, b) => a.subject_name.localeCompare(b.subject_name))
-                );
+                setSubjects((prev) => {
+                    const next = [...prev, created].sort((a, b) => a.subject_name.localeCompare(b.subject_name));
+                    setWebCache('subjects_page_bundle', { subjects: next, classes, teachers });
+                    return next;
+                });
                 setToast({ type: 'success', message: `Added "${created.subject_name}"` });
             }
 
@@ -288,7 +318,11 @@ export function SubjectsPage() {
             }
 
             const removedName = subjectToDelete.subject_name;
-            setSubjects((prev) => prev.filter((s) => s.id !== subjectToDelete.id));
+            setSubjects((prev) => {
+                const next = prev.filter((s) => s.id !== subjectToDelete.id);
+                setWebCache('subjects_page_bundle', { subjects: next, classes, teachers });
+                return next;
+            });
             setSubjectToDelete(null);
             setToast({ type: 'success', message: `Deleted "${removedName}" permanently.` });
         } catch (err: any) {

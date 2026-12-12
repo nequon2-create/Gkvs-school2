@@ -5,7 +5,9 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
-import { CachedImage } from '../../components/CachedImage';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
+import { useAuthStore } from '../../store/authStore';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../types';
 
@@ -22,19 +24,41 @@ interface LeaderboardItem {
 }
 
 export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
+    const { user } = useAuthStore();
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
 
-    const fetchData = async () => {
+    const fetchData = async (forceRefresh = false) => {
         try {
+            const currentMonth = new Date().toISOString().substring(0, 7);
+            const cacheScope = user?.id || 'shared';
+            const cached = await getCachedData<LeaderboardItem[]>(
+                cacheScope,
+                `teacher_ratings_${currentMonth}`,
+            );
+            if (cached?.data) {
+                setLeaderboard(cached.data);
+                setLoading(false);
+                void Promise.all(
+                    cached.data
+                        .map((row) => row.photo_url)
+                        .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                        .slice(0, 30)
+                        .map((url) => getCachedMediaUri(url)),
+                );
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 5 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             // Fetch teachers safely via directory RPC
             const { data: teachersData, error: teachersError } = await supabase.rpc('get_teacher_directory');
 
             if (teachersError) throw teachersError;
 
             // Fetch current month ratings
-            const currentMonth = new Date().toISOString().substring(0, 7);
             const { data: ratingsData, error: ratingsError } = await supabase
                 .from('teacher_ratings')
                 .select('teacher_id, rating')
@@ -75,6 +99,14 @@ export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
             });
 
             setLeaderboard(ranked);
+            await setCachedData(cacheScope, `teacher_ratings_${currentMonth}`, ranked);
+            void Promise.all(
+                ranked
+                    .map((row: LeaderboardItem) => row.photo_url)
+                    .filter((url: string | null): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                    .slice(0, 30)
+                    .map((url: string) => getCachedMediaUri(url)),
+            );
         } catch (e) {
             console.error('Leaderboard fetch error:', e);
         } finally {
@@ -92,7 +124,7 @@ export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
 
     const onRefresh = () => {
         setRefreshing(true);
-        void fetchData();
+        void fetchData(true);
     };
 
     const getInitials = (name: string) => {
