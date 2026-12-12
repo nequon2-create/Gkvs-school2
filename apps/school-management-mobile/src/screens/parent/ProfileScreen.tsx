@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Alert, Image, Platform, Dimensions, Linking, Modal
 } from 'react-native';
@@ -22,6 +22,7 @@ import AccountSwitcherModal from '../../components/AccountSwitcherModal';
 import { CachedImage } from '../../components/CachedImage';
 import MarksCard, { MobileMarksViewMode } from '../../components/MarksCard';
 import { LegalPrivacyModal } from '../../components/LegalPrivacyModal';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 
 export default function ParentProfileScreen() {
     const { user, logout } = useAuthStore();
@@ -136,16 +137,58 @@ export default function ParentProfileScreen() {
         savedTranslationY.set(0);
     };
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (forceRefresh = false) => {
         if (!user?.id) { setLoading(false); return; }
         try {
+            const cached = await getCachedData<{
+                student: Student | null;
+                schoolClass: SchoolClass | null;
+                attendanceStats: { total: number; present: number; absent: number };
+                chartData: any;
+                weeklyAttendance: any[];
+                isUpTrend: boolean;
+                marksHistoryCards: any[];
+                profileCceSummary: {
+                    hasAnnual: boolean;
+                    annualPct: number;
+                    annualGrade: string;
+                    annualTotal: number;
+                    annualMax: number;
+                };
+            }>(user.id, 'parent_profile_data');
+
+            if (cached?.data) {
+                setStudent(cached.data.student);
+                setSchoolClass(cached.data.schoolClass);
+                setAttendanceStats(cached.data.attendanceStats);
+                setChartData(cached.data.chartData);
+                setWeeklyAttendance(cached.data.weeklyAttendance);
+                setIsUpTrend(cached.data.isUpTrend);
+                setMarksHistoryCards(cached.data.marksHistoryCards);
+                setProfileCceSummary(cached.data.profileCceSummary);
+                setLoading(false);
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 5 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             const { data: studentData } = await supabase
                 .from('students').select('*').eq('id', user.id).maybeSingle();
             setStudent(studentData);
 
+            let nextClass: SchoolClass | null = null;
+            let nextAttStats = { total: 0, present: 0, absent: 0 };
+            let nextWeekly: any[] = [];
+            let nextIsUp = true;
+            let nextChart: any = null;
+            let nextHistory: any[] = [];
+            let nextCce = { hasAnnual: false, annualPct: 0, annualGrade: '', annualTotal: 0, annualMax: 0 };
+
             if (studentData?.class_id) {
                 const { data: classData } = await supabase
                     .from('classes').select('*').eq('id', studentData.class_id).maybeSingle();
+                nextClass = classData;
                 setSchoolClass(classData);
 
                 // Fetch attendance metrics
@@ -161,7 +204,8 @@ export default function ParentProfileScreen() {
                 const total = attData?.length ?? 0;
                 const present = attData?.filter((a) => a.is_present === true).length ?? 0;
                 const absent = attData?.filter((a) => a.is_present === false).length ?? 0;
-                setAttendanceStats({ total, present, absent });
+                nextAttStats = { total, present, absent };
+                setAttendanceStats(nextAttStats);
 
                 // Fetch current week's attendance (Monday to Sunday) using local YYYY-MM-DD dates
                 const weekDays = getCurrentWeekDays();
@@ -176,7 +220,8 @@ export default function ParentProfileScreen() {
                     console.warn('Week attendance error:', weekAttErr.message);
                 }
 
-                setWeeklyAttendance(buildWeeklyAttendance(weekDays, weekAttData || []));
+                nextWeekly = buildWeeklyAttendance(weekDays, weekAttData || []);
+                setWeeklyAttendance(nextWeekly);
 
                 // Academic Progress line graph (last 6 months)
                 const sixMonthsAgo = new Date();
@@ -218,19 +263,20 @@ export default function ParentProfileScreen() {
                 });
 
                 // Calculate trend
-                const isUp = marksPoints.length > 1
+                nextIsUp = marksPoints.length > 1
                     ? marksPoints[marksPoints.length - 1] >= marksPoints[marksPoints.length - 2]
                     : true;
-                setIsUpTrend(isUp);
+                setIsUpTrend(nextIsUp);
 
-                setChartData({
+                nextChart = {
                     labels,
                     datasets: [
                         {
                             data: marksPoints,
                         }
                     ]
-                });
+                };
+                setChartData(nextChart);
 
                 // Fetch ALL published exam marks cards across all academic years for profile history
                 const { data: allPublishedMarks } = await supabase
@@ -296,7 +342,7 @@ export default function ParentProfileScreen() {
                         g.subjectCount += 1;
                     });
 
-                    const builtHistory = Array.from(groupMap.values())
+                    nextHistory = Array.from(groupMap.values())
                         .map((g) => {
                             const pct = getKarnatakaPercentage(g.obtained, g.max);
                             const info = getKarnatakaGradeInfo(g.obtained, g.max);
@@ -309,21 +355,33 @@ export default function ParentProfileScreen() {
                         })
                         .sort(compareKarnatakaExams);
 
-                    setMarksHistoryCards(builtHistory);
+                    setMarksHistoryCards(nextHistory);
 
                     const { sa2Marksheet } = buildKarnatakaMarksheets(cceInputs);
-                    setProfileCceSummary({
+                    nextCce = {
                         hasAnnual: Boolean(sa2Marksheet),
                         annualPct: sa2Marksheet?.percentage || 0,
                         annualGrade: sa2Marksheet?.gradeInfo.grade || '',
                         annualTotal: sa2Marksheet?.grandTotal || 0,
                         annualMax: sa2Marksheet?.grandMax || 0,
-                    });
+                    };
+                    setProfileCceSummary(nextCce);
                 } else {
                     setMarksHistoryCards([]);
-                    setProfileCceSummary({ hasAnnual: false, annualPct: 0, annualGrade: '', annualTotal: 0, annualMax: 0 });
+                    setProfileCceSummary(nextCce);
                 }
             }
+
+            await setCachedData(user.id, 'parent_profile_data', {
+                student: studentData,
+                schoolClass: nextClass,
+                attendanceStats: nextAttStats,
+                chartData: nextChart,
+                weeklyAttendance: nextWeekly,
+                isUpTrend: nextIsUp,
+                marksHistoryCards: nextHistory,
+                profileCceSummary: nextCce,
+            });
         } catch (e) {
             console.error('Fetch error:', e);
         } finally {
@@ -332,21 +390,14 @@ export default function ParentProfileScreen() {
         }
     }, [user]);
 
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            void fetchData();
-        }, 0);
-        return () => clearTimeout(timer);
-    }, [fetchData]);
-
     useFocusEffect(
         useCallback(() => {
             if (user?.id) {
-                void fetchData();
+                void fetchData(false);
             }
         }, [user?.id, fetchData])
     );
-    const onRefresh = () => { setRefreshing(true); void fetchData(); };
+    const onRefresh = () => { setRefreshing(true); void fetchData(true); };
 
     const handleLogout = () => {
         if (Platform.OS === 'web') {

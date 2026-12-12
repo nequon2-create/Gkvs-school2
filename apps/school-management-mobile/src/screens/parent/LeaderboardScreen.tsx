@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     Animated,
-    Image,
     Modal,
     Platform,
     Pressable,
@@ -21,6 +20,8 @@ import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
 import { SoundEffects, SoundRef } from '../../components/SoundEffects';
 import { AppleTouchable } from '../../components/AppleTouchable';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 
 interface SubjectMark {
     subject_name: string;
@@ -128,8 +129,25 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
     const [cardScale] = useState(() => new Animated.Value(0.92));
     const [cardRotation] = useState(() => new Animated.Value(0));
 
-    const loadArenaData = useCallback(async () => {
+    const loadArenaData = useCallback(async (forceRefresh = false) => {
         try {
+            const cacheScope = user?.id || 'shared';
+            const cached = await getCachedData<{
+                className: string;
+                activeExam: Exam | null;
+                leaderboard: LeaderboardStudent[];
+            }>(cacheScope, 'parent_arena_leaderboard');
+            if (cached?.data) {
+                setClassName(cached.data.className);
+                setActiveExam(cached.data.activeExam);
+                setLeaderboard(cached.data.leaderboard);
+                setLoading(false);
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 5 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             let resolvedClassId = user?.class_id;
             let resolvedYearId = user?.academic_year_id;
 
@@ -177,10 +195,11 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                 examsQuery,
             ]);
 
+            const resolvedClassLabel = classRes.data
+                ? `${classRes.data.class_name}${classRes.data.section ? ` ${classRes.data.section}` : ''}`
+                : 'My Class';
             if (classRes.data) {
-                setClassName(
-                    `${classRes.data.class_name}${classRes.data.section ? ` ${classRes.data.section}` : ''}`
-                );
+                setClassName(resolvedClassLabel);
             }
 
             const examsList = examsRes.data || [];
@@ -234,26 +253,43 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
             if (!chosenExam || chosenRows.length === 0) {
                 setActiveExam(null);
                 setLeaderboard([]);
+                await setCachedData(cacheScope, 'parent_arena_leaderboard', {
+                    className: resolvedClassLabel,
+                    activeExam: null,
+                    leaderboard: [],
+                });
                 return;
             }
 
-            setActiveExam({
+            const nextExam: Exam = {
                 id: chosenExam.id,
                 exam_name: chosenExam.exam_name,
                 exam_type: chosenExam.exam_type,
-            });
+            };
+            const nextLeaderboard: LeaderboardStudent[] = chosenRows.map((row: any, idx: number) => ({
+                student_id: row.student_id,
+                full_name: row.full_name,
+                photo_url: row.photo_url,
+                totalObtained: Number(row.total_obtained) || 0,
+                totalMax: Number(row.total_max) || 0,
+                avgMarks: Number(row.avg_marks) || 0,
+                rank: Number(row.rank) || idx + 1,
+                subjects: Array.isArray(row.subjects) ? row.subjects : [],
+            }));
 
-            setLeaderboard(
-                chosenRows.map((row: any, idx: number) => ({
-                    student_id: row.student_id,
-                    full_name: row.full_name,
-                    photo_url: row.photo_url,
-                    totalObtained: Number(row.total_obtained) || 0,
-                    totalMax: Number(row.total_max) || 0,
-                    avgMarks: Number(row.avg_marks) || 0,
-                    rank: Number(row.rank) || idx + 1,
-                    subjects: Array.isArray(row.subjects) ? row.subjects : [],
-                }))
+            setActiveExam(nextExam);
+            setLeaderboard(nextLeaderboard);
+            await setCachedData(cacheScope, 'parent_arena_leaderboard', {
+                className: resolvedClassLabel,
+                activeExam: nextExam,
+                leaderboard: nextLeaderboard,
+            });
+            void Promise.all(
+                nextLeaderboard
+                    .map((row) => row.photo_url)
+                    .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                    .slice(0, 30)
+                    .map((url) => getCachedMediaUri(url))
             );
         } catch (e) {
             console.error('Error loading Arena leaderboard:', e);
@@ -272,7 +308,7 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
 
     const onRefresh = () => {
         setRefreshing(true);
-        void loadArenaData();
+        void loadArenaData(true);
     };
 
     const handleRowClick = (student: LeaderboardStudent) => {
@@ -463,7 +499,7 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                                             ]}
                                         >
                                             {student.photo_url ? (
-                                                <Image
+                                                <CachedImage
                                                     source={{ uri: student.photo_url }}
                                                     style={styles.avatarImage}
                                                 />
@@ -597,7 +633,7 @@ export default function ParentLeaderboardScreen({ navigation }: any) {
                                                     ]}
                                                 >
                                                     {selectedStudent.photo_url ? (
-                                                        <Image
+                                                        <CachedImage
                                                             source={{ uri: selectedStudent.photo_url }}
                                                             style={styles.cardPortraitImg}
                                                         />

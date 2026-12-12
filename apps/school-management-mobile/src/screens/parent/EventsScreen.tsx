@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, Platform, TouchableOpacity, Modal, Image
+    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, Platform, TouchableOpacity, Modal
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Calendar } from 'react-native-calendars';
 import { supabase } from '../../config/supabase';
 import { useAuthStore } from '../../store/authStore';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
 import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 import { Event } from '../../types';
 
@@ -57,6 +58,13 @@ export default function ParentEventsScreen() {
             const eventList = data ?? [];
             setEvents(eventList);
             await setCachedData(cacheScope, 'events', eventList);
+            void Promise.all(
+                eventList
+                    .flatMap((ev) => ev.images || [])
+                    .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                    .slice(0, 15)
+                    .map((url) => getCachedMediaUri(url))
+            );
         } catch (e) {
             console.error('Fetch events error:', e);
         } finally {
@@ -357,10 +365,10 @@ export default function ParentEventsScreen() {
 
                             <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
                                 {selectedEvent.images && selectedEvent.images.length > 0 && (
-                                    <Image
+                                    <CachedImage
                                         source={{ uri: selectedEvent.images[0] }}
                                         style={styles.modalImage}
-                                        resizeMode="cover"
+                                        contentFit="cover"
                                     />
                                 )}
 

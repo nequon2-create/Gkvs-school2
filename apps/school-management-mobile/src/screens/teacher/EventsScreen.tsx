@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Modal, Image
+    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Modal
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Calendar } from 'react-native-calendars';
 import { supabase } from '../../config/supabase';
+import { useAuthStore } from '../../store/authStore';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 import { Event } from '../../types';
 
 const EVENT_COLORS: Record<string, string> = {
@@ -26,27 +29,49 @@ const getTodayString = () => {
 };
 
 export default function TeacherEventsScreen() {
+    const { user } = useAuthStore();
+    const userId = user?.id;
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [events, setEvents] = useState<Event[]>([]);
     const [selectedDate, setSelectedDate] = useState<string>(getTodayString());
     const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
 
-    const fetchEvents = useCallback(async () => {
+    const fetchEvents = useCallback(async (forceRefresh = false) => {
         try {
+            const cacheScope = userId || 'shared';
+            const cached = await getCachedData<Event[]>(cacheScope, 'teacher_events');
+            if (cached?.data) {
+                setEvents(cached.data);
+                setLoading(false);
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 10 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             // Fetch all Events for the calendar grid
             const { data } = await supabase
                 .from('events')
                 .select('*')
                 .order('date', { ascending: true });
-            setEvents(data ?? []);
+            const eventList = data ?? [];
+            setEvents(eventList);
+            await setCachedData(cacheScope, 'teacher_events', eventList);
+            void Promise.all(
+                eventList
+                    .flatMap((ev) => ev.images || [])
+                    .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
+                    .slice(0, 15)
+                    .map((url) => getCachedMediaUri(url))
+            );
         } catch (e) {
             console.error('Fetch events error:', e);
         } finally {
             setLoading(false);
             setRefreshing(false);
         }
-    }, []);
+    }, [userId]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -57,7 +82,7 @@ export default function TeacherEventsScreen() {
 
     const onRefresh = () => {
         setRefreshing(true);
-        void fetchEvents();
+        void fetchEvents(true);
     };
 
     // Filter events for the selected date
@@ -324,10 +349,10 @@ export default function TeacherEventsScreen() {
 
                             <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
                                 {selectedEvent.images && selectedEvent.images.length > 0 && (
-                                    <Image
+                                    <CachedImage
                                         source={{ uri: selectedEvent.images[0] }}
                                         style={styles.modalImage}
-                                        resizeMode="cover"
+                                        contentFit="cover"
                                     />
                                 )}
 

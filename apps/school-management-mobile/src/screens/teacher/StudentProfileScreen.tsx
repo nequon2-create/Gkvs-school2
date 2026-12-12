@@ -139,7 +139,7 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
             mediaTypes: ['images'],
             allowsEditing: true,
             aspect: [1, 1],
-            quality: 0.7,
+            quality: 0.45,
             base64: true,
         });
 
@@ -159,7 +159,7 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
             mediaTypes: ['images'],
             allowsEditing: true,
             aspect: [1, 1],
-            quality: 0.55,
+            quality: 0.45,
             base64: true,
         });
 
