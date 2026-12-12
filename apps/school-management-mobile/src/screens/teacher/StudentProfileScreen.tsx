@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Image, Modal, TextInput, Alert,
+    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
+import { CachedImage } from '../../components/CachedImage';
 import { getCurrentWeekDays, buildWeeklyAttendance, WeeklyAttendanceItem } from '../../utils/dateUtils';
 import { getKarnatakaGradeInfo, getKarnatakaPercentage } from '../../utils/karnatakaBoard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -286,7 +287,7 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
 
                 <View style={styles.avatarCircle}>
                     {student?.photo_url ? (
-                        <Image source={{ uri: student.photo_url }} style={styles.avatarImage} />
+                        <CachedImage source={{ uri: student.photo_url }} style={styles.avatarImage} />
                     ) : (
                         <Text style={styles.avatarText}>{student?.full_name?.charAt(0).toUpperCase()}</Text>
                     )}
@@ -442,7 +443,7 @@ export default function StudentProfileScreen({ route, navigation }: Props) {
                             <View style={styles.photoPickerContainer}>
                                 <View style={styles.photoPreviewCircle}>
                                     {editPhotoUrl ? (
-                                        <Image source={{ uri: editPhotoUrl }} style={{ width: '100%', height: '100%' }} />
+                                        <CachedImage source={{ uri: editPhotoUrl }} style={{ width: '100%', height: '100%' }} />
                                     ) : (
                                         <Ionicons name="person" size={40} color="#A0AEC0" />
                                     )}

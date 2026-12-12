@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator,
-    TouchableOpacity, Alert, FlatList, Image, Platform
+    TouchableOpacity, Alert, FlatList, Platform
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
+import { CachedImage } from '../../components/CachedImage';
 import { Student, SchoolClass } from '../../types';
 
 type StudentWithStatus = Student & { status: 'present' | 'absent' | 'late' | 'none' };
@@ -273,7 +274,7 @@ export default function TeacherAttendanceScreen() {
                             <View style={styles.studentInfo}>
                                 <View style={styles.avatarContainer}>
                                     {item.photo_url ? (
-                                        <Image source={{ uri: item.photo_url }} style={styles.avatarImg} />
+                                        <CachedImage source={{ uri: item.photo_url }} style={styles.avatarImg} />
                                     ) : (
                                         <View style={styles.avatarFallback}>
                                             <Text style={styles.avatarFallbackText}>{item.full_name.charAt(0)}</Text>

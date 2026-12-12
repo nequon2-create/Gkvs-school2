@@ -1,22 +1,37 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    View, Text, StyleSheet, FlatList, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Image
+    View, Text, StyleSheet, FlatList, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
+import { useAuthStore } from '../../store/authStore';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
+import { CachedImage } from '../../components/CachedImage';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, Student } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TeacherStudentList'>;
 
 export default function TeacherStudentListScreen({ route, navigation }: Props) {
+    const { user } = useAuthStore();
     const { classId, className } = route.params;
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [students, setStudents] = useState<Student[]>([]);
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (forceRefresh = false) => {
+        const cacheKey = `class_students:${classId}`;
+        const cached = await getCachedData<Student[]>(user?.id || 'shared', cacheKey);
+        if (cached?.data) {
+            setStudents(cached.data);
+            setLoading(false);
+            if (!forceRefresh && isCacheFresh(cached.updatedAt, 5 * 60 * 1000)) {
+                setRefreshing(false);
+                return;
+            }
+        }
+
         // Fetch current academic year
         const { data: currentYear } = await supabase
             .from('academic_years')
@@ -41,10 +56,12 @@ export default function TeacherStudentListScreen({ route, navigation }: Props) {
             .order('roll_number', { ascending: true })
             .order('full_name', { ascending: true });
 
-        setStudents(data ?? []);
+        const list = data ?? [];
+        setStudents(list);
+        await setCachedData(user?.id || 'shared', cacheKey, list);
         setLoading(false);
         setRefreshing(false);
-    }, [classId]);
+    }, [classId, user?.id]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -55,7 +72,7 @@ export default function TeacherStudentListScreen({ route, navigation }: Props) {
 
     const onRefresh = () => {
         setRefreshing(true);
-        void fetchData();
+        void fetchData(true);
     };
 
     if (loading) {
@@ -98,7 +115,7 @@ export default function TeacherStudentListScreen({ route, navigation }: Props) {
                     >
                         <View style={styles.avatarCircle}>
                             {student.photo_url ? (
-                                <Image source={{ uri: student.photo_url }} style={styles.avatarImage} />
+                                <CachedImage source={{ uri: student.photo_url }} style={styles.avatarImage} />
                             ) : (
                                 <Text style={styles.avatarText}>{student.full_name?.charAt(0).toUpperCase()}</Text>
                             )}

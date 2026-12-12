@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity,
-    StatusBar, ActivityIndicator, Image, Modal, Dimensions, Platform, Linking, Alert
+    StatusBar, ActivityIndicator, Modal, Dimensions, Platform, Linking, Alert
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,8 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
 import * as FileSystem from 'expo-file-system/legacy';
 
 const { width } = Dimensions.get('window');
@@ -101,8 +103,18 @@ export default function ParentHomeworkScreen({ navigation }: any) {
         savedTranslationY.set(0);
     };
 
-    const fetchHomework = useCallback(async () => {
+    const fetchHomework = useCallback(async (forceRefresh = false) => {
         try {
+            const cached = await getCachedData<any[]>(user?.id, 'homework');
+            if (cached?.data) {
+                setHomework(cached.data);
+                setLoading(false);
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 3 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             let resolvedClassId = user?.class_id;
 
             if (!resolvedClassId && user?.id) {
@@ -151,6 +163,14 @@ export default function ParentHomeworkScreen({ navigation }: any) {
                     }));
                 
                 setHomework(filteredHw);
+                await setCachedData(user?.id, 'homework', filteredHw);
+                // Pre-cache homework images silently on phone disk (WhatsApp-style)
+                for (const hw of filteredHw) {
+                    const attachmentUrl = hw.attachments?.[0];
+                    if (attachmentUrl) {
+                        void getCachedMediaUri(attachmentUrl);
+                    }
+                }
             } else {
                 setHomework([]);
             }
@@ -203,7 +223,14 @@ export default function ParentHomeworkScreen({ navigation }: any) {
             const ext = fullScreenImage.split('.').pop()?.split('?')[0] || 'jpg';
             const localUri = `${FileSystem.documentDirectory}homework_${Date.now()}.${ext}`;
 
-            const { uri } = await FileSystem.downloadAsync(fullScreenImage, localUri);
+            const cachedUri = await getCachedMediaUri(fullScreenImage);
+            let uri = localUri;
+            if (cachedUri.startsWith('file://')) {
+                await FileSystem.copyAsync({ from: cachedUri, to: localUri });
+            } else {
+                const downloaded = await FileSystem.downloadAsync(fullScreenImage, localUri);
+                uri = downloaded.uri;
+            }
 
             const asset = await Asset.create(uri);
             try {
@@ -235,7 +262,7 @@ export default function ParentHomeworkScreen({ navigation }: any) {
 
     const onRefresh = () => {
         setRefreshing(true);
-        void fetchHomework();
+        void fetchHomework(true);
     };
 
     return (
@@ -339,7 +366,7 @@ export default function ParentHomeworkScreen({ navigation }: any) {
                                             <View style={styles.teacherDetailRow}>
                                                 <View style={styles.teacherAvatarDetail}>
                                                     {hw.teachers?.photo_url ? (
-                                                        <Image source={{ uri: hw.teachers.photo_url }} style={styles.avatarImage} />
+                                                        <CachedImage source={{ uri: hw.teachers.photo_url }} style={styles.avatarImage} />
                                                     ) : (
                                                         <Text style={styles.avatarText}>
                                                             {hw.teachers?.full_name?.charAt(0).toUpperCase() || 'T'}
@@ -363,7 +390,7 @@ export default function ParentHomeworkScreen({ navigation }: any) {
                                                     onPress={() => setFullScreenImage(hw.attachments[0])}
                                                     style={styles.attachmentButton}
                                                 >
-                                                    <Image source={{ uri: hw.attachments[0] }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
+                                                    <CachedImage source={{ uri: hw.attachments[0] }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
                                                 </TouchableOpacity>
                                             </View>
                                         )}

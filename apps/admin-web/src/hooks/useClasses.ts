@@ -1,14 +1,27 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 import type { Class, CreateClassInput, UpdateClassInput } from '../types/class.types';
 
 export function useClasses() {
-    const [classes, setClasses] = useState<Class[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [classes, setClasses] = useState<Class[]>(
+        () => getWebCache<Class[]>('classes_all', 10 * 60 * 1000) ?? [],
+    );
+    const [loading, setLoading] = useState(
+        () => !getWebCache<Class[]>('classes_all', 10 * 60 * 1000),
+    );
     const [error, setError] = useState<string | null>(null);
 
-    const fetchClasses = useCallback(async () => {
+    const fetchClasses = useCallback(async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cached = getWebCache<Class[]>('classes_all', 10 * 60 * 1000);
+                if (cached) {
+                    setClasses(cached);
+                    setLoading(false);
+                    return;
+                }
+            }
             setLoading(true);
             setError(null);
 
@@ -20,7 +33,9 @@ export function useClasses() {
 
             if (fetchError) throw fetchError;
 
-            setClasses(data || []);
+            const list = data || [];
+            setWebCache('classes_all', list);
+            setClasses(list);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to fetch classes');
             console.error('Error fetching classes:', err);
@@ -30,7 +45,7 @@ export function useClasses() {
     }, []);
 
     useEffect(() => {
-        fetchClasses();
+        void Promise.resolve().then(() => fetchClasses());
     }, [fetchClasses]);
 
     const createClass = async (input: CreateClassInput): Promise<{ success: boolean; error?: string }> => {
@@ -44,7 +59,8 @@ export function useClasses() {
 
             if (insertError) throw insertError;
 
-            await fetchClasses();
+            invalidateWebCache('classes_all');
+            await fetchClasses(true);
             return { success: true };
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to create class';
@@ -67,7 +83,8 @@ export function useClasses() {
 
             if (updateError) throw updateError;
 
-            await fetchClasses();
+            invalidateWebCache('classes_all');
+            await fetchClasses(true);
             return { success: true };
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to update class';
@@ -85,7 +102,8 @@ export function useClasses() {
 
             if (deleteError) throw deleteError;
 
-            await fetchClasses();
+            invalidateWebCache('classes_all');
+            await fetchClasses(true);
             return { success: true };
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to delete class';
@@ -108,7 +126,8 @@ export function useClasses() {
 
             if (insertError) throw insertError;
 
-            await fetchClasses();
+            invalidateWebCache('classes_all');
+            await fetchClasses(true);
             return { success: true };
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to create classes';
@@ -125,6 +144,6 @@ export function useClasses() {
         updateClass,
         deleteClass,
         createMultipleClasses,
-        refetch: fetchClasses,
+        refetch: () => fetchClasses(true),
     };
 }

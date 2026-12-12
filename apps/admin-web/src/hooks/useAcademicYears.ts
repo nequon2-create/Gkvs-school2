@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 import type { AcademicYear, CreateAcademicYearInput, UpdateAcademicYearInput } from '../types/academic-years.types';
 
 interface UseAcademicYearsReturn {
@@ -14,12 +15,24 @@ interface UseAcademicYearsReturn {
 }
 
 export function useAcademicYears(): UseAcademicYearsReturn {
-    const [years, setYears] = useState<AcademicYear[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [years, setYears] = useState<AcademicYear[]>(
+        () => getWebCache<AcademicYear[]>('academic_years_all', 10 * 60 * 1000) ?? [],
+    );
+    const [loading, setLoading] = useState(
+        () => !getWebCache<AcademicYear[]>('academic_years_all', 10 * 60 * 1000),
+    );
     const [error, setError] = useState<string | null>(null);
 
-    const fetchYears = useCallback(async () => {
+    const fetchYears = useCallback(async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cached = getWebCache<AcademicYear[]>('academic_years_all', 10 * 60 * 1000);
+                if (cached) {
+                    setYears(cached);
+                    setLoading(false);
+                    return;
+                }
+            }
             setLoading(true);
             setError(null);
 
@@ -30,7 +43,9 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (fetchError) throw fetchError;
 
-            setYears(data || []);
+            const list = data || [];
+            setWebCache('academic_years_all', list);
+            setYears(list);
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to fetch academic years';
             setError(errorMessage);
@@ -41,7 +56,7 @@ export function useAcademicYears(): UseAcademicYearsReturn {
     }, []);
 
     useEffect(() => {
-        fetchYears();
+        void Promise.resolve().then(() => fetchYears());
     }, [fetchYears]);
 
     const createYear = async (data: CreateAcademicYearInput) => {
@@ -60,7 +75,8 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (insertError) throw insertError;
 
-            await fetchYears();
+            invalidateWebCache('academic_years_all');
+            await fetchYears(true);
             return { success: true };
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to create academic year';
@@ -88,7 +104,8 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (updateError) throw updateError;
 
-            await fetchYears();
+            invalidateWebCache('academic_years_all');
+            await fetchYears(true);
             return { success: true };
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to update academic year';
@@ -106,7 +123,8 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (deleteError) throw deleteError;
 
-            await fetchYears();
+            invalidateWebCache('academic_years_all');
+            await fetchYears(true);
             return { success: true };
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to delete academic year';
@@ -131,7 +149,8 @@ export function useAcademicYears(): UseAcademicYearsReturn {
 
             if (updateError) throw updateError;
 
-            await fetchYears();
+            invalidateWebCache('academic_years_all');
+            await fetchYears(true);
             return { success: true };
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : 'Failed to set current year';
@@ -144,7 +163,7 @@ export function useAcademicYears(): UseAcademicYearsReturn {
         years,
         loading,
         error,
-        refetch: fetchYears,
+        refetch: () => fetchYears(true),
         createYear,
         updateYear,
         deleteYear,

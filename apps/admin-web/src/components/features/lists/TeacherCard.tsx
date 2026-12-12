@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CachedImage } from '../../common/CachedImage';
 import type { TeacherListItem } from '../../../types/list.types';
 import './TeacherCard.css';
 
@@ -43,7 +44,7 @@ export function TeacherCard({ teacher, rating, reviewsCount, onView, onEdit, onD
             <div className="teacher-card-header">
                 <div className="teacher-avatar">
                     {teacher.photo_url ? (
-                        <img src={teacher.photo_url} alt={teacher.full_name} />
+                        <CachedImage src={teacher.photo_url} alt={teacher.full_name} />
                     ) : (
                         <div className="teacher-avatar-placeholder">
                             {getInitials(teacher.full_name)}

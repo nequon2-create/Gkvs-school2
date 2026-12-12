@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-    View, Text, StyleSheet, Modal, TouchableOpacity, Image,
+    View, Text, StyleSheet, Modal, TouchableOpacity,
     TextInput, ActivityIndicator, Alert, ScrollView
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { useAuthStore } from '../store/authStore';
 import { supabase } from '../config/supabase';
 import { AppleColors, AppleTypography, AppleShadows } from '../config/theme';
 import { AppleTouchable } from './AppleTouchable';
+import { CachedImage } from './CachedImage';
 
 interface AccountSwitcherModalProps {
     visible: boolean;
@@ -180,7 +181,7 @@ export default function AccountSwitcherModal({ visible, onClose }: AccountSwitch
                                     >
                                         <View style={styles.avatarCircle}>
                                             {acc.photo_url ? (
-                                                <Image source={{ uri: acc.photo_url }} style={styles.avatarImg} />
+                                                <CachedImage source={{ uri: acc.photo_url }} style={styles.avatarImg} />
                                             ) : (
                                                 <Text style={styles.avatarText}>
                                                     {acc.full_name?.charAt(0).toUpperCase() || 'S'}

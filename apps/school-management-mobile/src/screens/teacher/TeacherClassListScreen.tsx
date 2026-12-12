@@ -5,23 +5,39 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
+import { useAuthStore } from '../../store/authStore';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, SchoolClass } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TeacherClassList'>;
 
 export default function TeacherClassListScreen({ navigation }: Props) {
+    const { user } = useAuthStore();
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [classes, setClasses] = useState<SchoolClass[]>([]);
 
-    const fetchData = async () => {
+    const fetchData = async (forceRefresh = false) => {
+        const cacheScope = user?.id || 'shared';
+        const cached = await getCachedData<SchoolClass[]>(cacheScope, 'classes');
+        if (cached?.data) {
+            setClasses(cached.data);
+            setLoading(false);
+            if (!forceRefresh && isCacheFresh(cached.updatedAt, 10 * 60 * 1000)) {
+                setRefreshing(false);
+                return;
+            }
+        }
+
         const { data } = await supabase
             .from('classes')
             .select('*')
             .order('numeric_value', { ascending: true });
 
-        setClasses(data ?? []);
+        const list = data ?? [];
+        setClasses(list);
+        await setCachedData(cacheScope, 'classes', list);
         setLoading(false);
         setRefreshing(false);
     };
@@ -35,7 +51,7 @@ export default function TeacherClassListScreen({ navigation }: Props) {
 
     const onRefresh = () => {
         setRefreshing(true);
-        void fetchData();
+        void fetchData(true);
     };
 
     if (loading) {

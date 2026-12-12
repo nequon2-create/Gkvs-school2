@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
+import { invalidateWebCache } from '../utils/webDataCache';
 import type { AcademicYear } from '../types/academic-years.types';
 import type { StudentFormData, TeacherFormData, CreateProfileResult } from '../types/profile.types';
 import { cleanPhone } from '../utils/validation';
@@ -119,6 +120,7 @@ export function useProfileCreation(): UseProfileCreationReturn {
             }
 
             console.log('✅ Student created successfully:', result);
+            invalidateWebCache('students_all');
             return {
                 success: true,
                 id: result.id,
@@ -200,6 +202,7 @@ export function useProfileCreation(): UseProfileCreationReturn {
             }
 
             console.log('✅ Teacher created successfully:', result);
+            invalidateWebCache('teachers_all');
             return {
                 success: true,
                 id: result.id,

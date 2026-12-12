@@ -4,6 +4,7 @@ import { useClasses } from '../hooks/useClasses';
 import { useAcademicYears } from '../hooks/useAcademicYears';
 import { useStudents } from '../hooks/useStudents';
 import { BackButton } from '../components/common';
+import { CachedImage } from '../components/common/CachedImage';
 import './PromotionsPage.css';
 
 export function PromotionsPage() {
@@ -181,7 +182,7 @@ export function PromotionsPage() {
                                         title="Click to view photo (WhatsApp style)"
                                     >
                                         {student.photo_url ? (
-                                            <img src={student.photo_url} alt="" className="student-profile-pic" />
+                                            <CachedImage src={student.photo_url} alt="" className="student-profile-pic" />
                                         ) : (
                                             <div className="student-profile-pic-placeholder">
                                                 {student.full_name.charAt(0).toUpperCase()}

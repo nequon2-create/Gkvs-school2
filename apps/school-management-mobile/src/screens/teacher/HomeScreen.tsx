@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, Image, TouchableOpacity, Alert, Platform
+    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Alert, Platform
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,8 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
+import { CachedImage } from '../../components/CachedImage';
 import { Homework, Notification, RootStackParamList } from '../../types';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -22,8 +24,26 @@ export default function TeacherHomeScreen() {
     const [averageRating, setAverageRating] = useState(0);
     const [totalReviews, setTotalReviews] = useState(0);
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (forceRefresh = false) => {
         if (!user?.id) { setLoading(false); return; }
+        const cached = await getCachedData<{
+            homework: Homework[];
+            notifications: Notification[];
+            averageRating: number;
+            totalReviews: number;
+        }>(user.id, 'teacher_home');
+        if (cached?.data) {
+            setHomework(cached.data.homework);
+            setNotifications(cached.data.notifications);
+            setAverageRating(cached.data.averageRating);
+            setTotalReviews(cached.data.totalReviews);
+            setLoading(false);
+            if (!forceRefresh && isCacheFresh(cached.updatedAt, 3 * 60 * 1000)) {
+                setRefreshing(false);
+                return;
+            }
+        }
+
         const [{ data: hwData }, { data: authData }] = await Promise.all([
             supabase
                 .from('homework')
@@ -36,6 +56,7 @@ export default function TeacherHomeScreen() {
         setHomework(hwData ?? []);
 
         const authUserId = authData?.user?.id;
+        let latestNotifs: Notification[] = [];
         if (authUserId) {
             const { data: notifData } = await supabase
                 .from('notifications')
@@ -43,10 +64,9 @@ export default function TeacherHomeScreen() {
                 .eq('user_id', authUserId)
                 .order('created_at', { ascending: false })
                 .limit(5);
-            setNotifications(notifData ?? []);
-        } else {
-            setNotifications([]);
+            latestNotifs = notifData ?? [];
         }
+        setNotifications(latestNotifs);
 
         // Fetch monthly average ratings
         try {
@@ -57,16 +77,22 @@ export default function TeacherHomeScreen() {
                 .eq('teacher_id', user.id)
                 .eq('rating_month', currentMonth);
             
+            let nextAvg = 0;
+            let nextReviews = 0;
             if (!ratingsError && ratingsData && ratingsData.length > 0) {
-                const count = ratingsData.length;
+                nextReviews = ratingsData.length;
                 const sum = ratingsData.reduce((acc, curr) => acc + curr.rating, 0);
-                const avg = Math.round((sum / count) * 10) / 10;
-                setAverageRating(avg);
-                setTotalReviews(count);
-            } else {
-                setAverageRating(0);
-                setTotalReviews(0);
+                nextAvg = Math.round((sum / nextReviews) * 10) / 10;
             }
+            setAverageRating(nextAvg);
+            setTotalReviews(nextReviews);
+
+            await setCachedData(user.id, 'teacher_home', {
+                homework: hwData ?? [],
+                notifications: latestNotifs,
+                averageRating: nextAvg,
+                totalReviews: nextReviews,
+            });
         } catch (ratingErr) {
             console.error('Error fetching teacher rating stats:', ratingErr);
         }
@@ -82,7 +108,7 @@ export default function TeacherHomeScreen() {
         return unsubscribe;
     }, [navigation, fetchData]);
 
-    const onRefresh = () => { setRefreshing(true); void fetchData(); };
+    const onRefresh = () => { setRefreshing(true); void fetchData(true); };
 
     const handleDeleteHomework = (id: string) => {
         Alert.alert('Delete Homework', 'Are you sure you want to delete this assignment?', [
@@ -138,7 +164,7 @@ export default function TeacherHomeScreen() {
                         <LinearGradient colors={['#A855F7', '#EC4899']} style={styles.avatarBorder}>
                             <View style={styles.avatarInner}>
                                 {user?.photo_url ? (
-                                    <Image source={{ uri: user.photo_url }} style={styles.avatarImage} />
+                                    <CachedImage source={{ uri: user.photo_url }} style={styles.avatarImage} />
                                 ) : (
                                     <Text style={styles.avatarText}>
                                         {user?.full_name?.charAt(0).toUpperCase() ?? 'T'}

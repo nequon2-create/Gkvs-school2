@@ -19,6 +19,7 @@ import {
 import { Student, SchoolClass } from '../../types';
 import { LineChart } from 'react-native-chart-kit';
 import AccountSwitcherModal from '../../components/AccountSwitcherModal';
+import { CachedImage } from '../../components/CachedImage';
 import MarksCard, { MobileMarksViewMode } from '../../components/MarksCard';
 import { LegalPrivacyModal } from '../../components/LegalPrivacyModal';
 
@@ -403,7 +404,7 @@ export default function ParentProfileScreen() {
                         <LinearGradient colors={['#A855F7', '#EC4899']} style={styles.avatarBorder}>
                             <View style={styles.avatarInner}>
                                 {student?.photo_url || user?.photo_url ? (
-                                    <Image source={{ uri: student?.photo_url ?? user?.photo_url }} style={styles.avatarImage} />
+                                    <CachedImage source={{ uri: student?.photo_url ?? user?.photo_url }} style={styles.avatarImage} />
                                 ) : (
                                     <Text style={styles.avatarText}>{user?.full_name?.charAt(0).toUpperCase()}</Text>
                                 )}

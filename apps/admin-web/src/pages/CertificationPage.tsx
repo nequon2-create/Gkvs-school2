@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { buildStudentDocumentTitle } from '../utils/printDocumentTitle';
 import { executePrintWithLayout, type PrintLayoutSettings } from '../utils/printLayout';
 import { PrintOptionsModal } from '../components/shared/PrintOptionsModal';
+import { CachedImage } from '../components/common/CachedImage';
 import {
     Trophy,
     GraduationCap,
@@ -385,7 +386,7 @@ export function CertificationPage() {
                                             >
                                                 <div className="aw-mini-avatar">
                                                     {st.photo_url ? (
-                                                        <img src={st.photo_url} alt={st.full_name} />
+                                                        <CachedImage src={st.photo_url} alt={st.full_name} />
                                                     ) : (
                                                         <span>{st.full_name.charAt(0).toUpperCase()}</span>
                                                     )}
@@ -545,7 +546,7 @@ export function CertificationPage() {
                                             {form.showPhoto && (
                                                 <div className="yr-photo-frame">
                                                     {form.photoUrl ? (
-                                                        <img src={form.photoUrl} alt={form.studentName || 'Student'} />
+                                                        <CachedImage src={form.photoUrl} alt={form.studentName || 'Student'} />
                                                     ) : (
                                                         <span>{(form.studentName || 'S').charAt(0).toUpperCase()}</span>
                                                     )}
@@ -617,7 +618,7 @@ export function CertificationPage() {
                                             {form.showPhoto && (
                                                 <div className="grad-photo">
                                                     {form.photoUrl ? (
-                                                        <img src={form.photoUrl} alt={form.studentName || 'Student'} />
+                                                        <CachedImage src={form.photoUrl} alt={form.studentName || 'Student'} />
                                                     ) : (
                                                         <span>{(form.studentName || 'G').charAt(0).toUpperCase()}</span>
                                                     )}
@@ -697,7 +698,7 @@ export function CertificationPage() {
                                             {form.showPhoto && (
                                                 <div className="ach-avatar">
                                                     {form.photoUrl ? (
-                                                        <img src={form.photoUrl} alt={form.studentName || 'Student'} />
+                                                        <CachedImage src={form.photoUrl} alt={form.studentName || 'Student'} />
                                                     ) : (
                                                         <span>{(form.studentName || 'A').charAt(0).toUpperCase()}</span>
                                                     )}

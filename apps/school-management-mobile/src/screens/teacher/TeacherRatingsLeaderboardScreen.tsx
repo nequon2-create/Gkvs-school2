@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Image, Platform
+    View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, ActivityIndicator, TouchableOpacity, Platform
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
+import { CachedImage } from '../../components/CachedImage';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../types';
 
@@ -185,7 +186,7 @@ export default function TeacherRatingsLeaderboardScreen({ navigation }: Props) {
                                         {/* Avatar Column */}
                                         <View style={styles.avatarContainer}>
                                             {item.photo_url ? (
-                                                <Image source={{ uri: item.photo_url }} style={styles.avatarImage} />
+                                                <CachedImage source={{ uri: item.photo_url }} style={styles.avatarImage} />
                                             ) : (
                                                 <View style={styles.avatarPlaceholder}>
                                                     <Text style={styles.avatarPlaceholderText}>

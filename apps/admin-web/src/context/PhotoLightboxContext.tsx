@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { X, ZoomIn, Download, ExternalLink } from 'lucide-react';
+import { CachedImage } from '../components/common/CachedImage';
+import { downloadCachedMedia } from '../utils/mediaCache';
 
 export interface PhotoLightboxData {
     photoUrl?: string | null;
@@ -74,13 +76,7 @@ export function PhotoLightboxProvider({ children }: { children: React.ReactNode 
 
     const handleDownload = () => {
         if (!photoData?.photoUrl) return;
-        const link = document.createElement('a');
-        link.href = photoData.photoUrl;
-        link.download = `${photoData.title.replace(/\s+/g, '_')}_profile.jpg`;
-        link.target = '_blank';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        void downloadCachedMedia(photoData.photoUrl, `${photoData.title.replace(/\s+/g, '_')}_profile.jpg`);
     };
 
     return (
@@ -269,9 +265,10 @@ export function PhotoLightboxProvider({ children }: { children: React.ReactNode 
                         onClick={(e) => e.stopPropagation()}
                     >
                         {photoData.photoUrl ? (
-                            <img
+                            <CachedImage
                                 src={photoData.photoUrl}
                                 alt={photoData.title}
+                                loading="eager"
                                 style={{
                                     maxWidth: '100%',
                                     maxHeight: '75vh',

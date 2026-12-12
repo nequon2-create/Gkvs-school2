@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CachedImage } from '../../common/CachedImage';
 import type { StudentListItem } from '../../../types/list.types';
 import type { AttendanceStatus } from '../../../types/attendance.types';
 import './AttendanceRow.css';
@@ -37,7 +38,7 @@ export function AttendanceRow({ student, currentStatus, currentRemarks, onUpdate
             <div className="student-info-section">
                 <div className="student-avatar">
                     {student.photo_url ? (
-                        <img src={student.photo_url} alt={student.full_name} />
+                        <CachedImage src={student.photo_url} alt={student.full_name} />
                     ) : (
                         <div className="avatar-placeholder">
                             {getInitials(student.full_name)}

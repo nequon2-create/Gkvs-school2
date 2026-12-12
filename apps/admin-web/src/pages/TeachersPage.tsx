@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTeachers } from '../hooks/useTeachers';
 import { BackButton } from '../components/common';
+import { CachedImage } from '../components/common/CachedImage';
 import { SearchBar } from '../components/features/lists/SearchBar';
 import { TeacherCard } from '../components/features/lists/TeacherCard';
 import { EmptyState } from '../components/features/lists/EmptyState';
@@ -217,7 +218,7 @@ export function TeachersPage() {
 
                                             <div className="leaderboard-avatar-col">
                                                 {item.photo_url ? (
-                                                    <img className="leaderboard-avatar" src={item.photo_url} alt={item.full_name} />
+                                                    <CachedImage className="leaderboard-avatar" src={item.photo_url} alt={item.full_name} />
                                                 ) : (
                                                     <div className="leaderboard-avatar-placeholder">
                                                         {item.full_name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}

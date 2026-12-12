@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '../../config/supabase';
+import { CachedImage } from '../../components/CachedImage';
 import { SoundEffects, SoundRef } from '../../components/SoundEffects';
 
 const { width, height } = Dimensions.get('window');
@@ -564,7 +565,7 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
                                                     )}
                                                     <View style={[styles.rowPhotoFrame, { borderColor: avatarBorderColor }]}>
                                                         {student.photo_url ? (
-                                                            <Image source={{ uri: student.photo_url }} style={styles.rowPhotoImg} />
+                                                            <CachedImage source={{ uri: student.photo_url }} style={styles.rowPhotoImg} />
                                                         ) : (
                                                             <View style={styles.rowPhotoPlaceholder}>
                                                                 <Text style={styles.rowPhotoPlaceholderText}>{student.full_name.charAt(0)}</Text>
@@ -654,7 +655,7 @@ export default function TeacherLeaderboardScreen({ navigation }: any) {
                                                     <Text style={[styles.hackerTagCircuit, { borderColor: rankStyles.borderColor, color: rankStyles.textColor, backgroundColor: rankStyles.circuitBg }]}>CIRCUIT</Text>
                                                     {selectedStudent.photo_url ? (
                                                         <View style={{ width: '100%', height: '100%' }}>
-                                                            <Image source={{ uri: selectedStudent.photo_url }} style={styles.hackerPortraitImg} />
+                                                            <CachedImage source={{ uri: selectedStudent.photo_url }} style={styles.hackerPortraitImg} />
                                                         </View>
                                                     ) : (
                                                         <View style={[styles.hackerPortraitPlaceholder, { backgroundColor: '#021a05' }]}>

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { Trophy, ChevronLeft, Volume2, BookOpen, BarChart2, User, Settings, RefreshCw } from 'lucide-react';
 import { playFlipSound, playCardOpenSound } from '../utils/audio';
 import { usePhotoLightbox } from '../context/PhotoLightboxContext';
+import { CachedImage } from '../components/common/CachedImage';
 import hackerCardImg from '../assets/hacker_card.png';
 import './LeaderboardPage.css';
 
@@ -524,7 +525,7 @@ export function LeaderboardPage() {
                                                 )}
                                                 <div className="row-photo-frame" style={{ cursor: 'pointer', transition: 'transform 0.2s' }}>
                                                     {student.photo_url ? (
-                                                        <img src={student.photo_url} alt={student.full_name} className="row-photo-img" />
+                                                        <CachedImage src={student.photo_url} alt={student.full_name} className="row-photo-img" />
                                                     ) : (
                                                         <div className="row-photo-placeholder">{student.full_name.charAt(0)}</div>
                                                     )}
@@ -636,7 +637,7 @@ export function LeaderboardPage() {
                                     >
                                         <div className="hacker-tag-circuit">VIEW PHOTO</div>
                                         {selectedStudent.photo_url ? (
-                                            <img src={selectedStudent.photo_url} alt={selectedStudent.full_name} className="hacker-portrait-img" />
+                                            <CachedImage src={selectedStudent.photo_url} alt={selectedStudent.full_name} className="hacker-portrait-img" />
                                         ) : (
                                             <div className="hacker-portrait-placeholder">{selectedStudent.full_name.charAt(0)}</div>
                                         )}

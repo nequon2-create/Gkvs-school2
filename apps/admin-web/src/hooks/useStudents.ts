@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchAllPaginated } from '../utils/supabasePagination';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 import type { StudentListItem, FilterOptions } from '../types/list.types';
 
 export type StudentSortOrder = 'newest' | 'name';
@@ -41,16 +42,28 @@ function sortStudentList(list: StudentListItem[], sortBy: StudentSortOrder): Stu
 }
 
 export function useStudents(initialSort: StudentSortOrder = 'newest'): UseStudentsReturn {
-    const [students, setStudents] = useState<StudentListItem[]>([]);
-    const [allStudents, setAllStudents] = useState<StudentListItem[]>([]);
+    const [students, setStudents] = useState<StudentListItem[]>(
+        () => getWebCache<StudentListItem[]>('students_all', 3 * 60 * 1000) ?? [],
+    );
+    const [allStudents, setAllStudents] = useState<StudentListItem[]>(
+        () => getWebCache<StudentListItem[]>('students_all', 3 * 60 * 1000) ?? [],
+    );
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [filters, setFilters] = useState<FilterOptions>({});
     const [sortBy, setSortBy] = useState<StudentSortOrder>(initialSort);
 
-    const fetchStudents = useCallback(async () => {
+    const fetchStudents = useCallback(async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cached = getWebCache<StudentListItem[]>('students_all', 3 * 60 * 1000);
+                if (cached) {
+                    setAllStudents(cached);
+                    setLoading(false);
+                    return;
+                }
+            }
             setLoading(true);
             setError(null);
 
@@ -92,7 +105,9 @@ export function useStudents(initialSort: StudentSortOrder = 'newest'): UseStuden
             );
 
             console.log(`✅ Fetched ${data.length} students`);
-            setAllStudents(data as StudentListItem[]);
+            const typed = data as StudentListItem[];
+            setWebCache('students_all', typed);
+            setAllStudents(typed);
         } catch (err: any) {
             const errorMessage = err.message || 'Failed to fetch students';
             setError(errorMessage);
@@ -229,7 +244,8 @@ export function useStudents(initialSort: StudentSortOrder = 'newest'): UseStuden
             }
 
             console.log('✅ Student permanently deleted');
-            await fetchStudents();
+            invalidateWebCache('students_all');
+            await fetchStudents(true);
             return true;
         } catch (err: any) {
             console.error('❌ Error deleting student:', err);
@@ -239,11 +255,11 @@ export function useStudents(initialSort: StudentSortOrder = 'newest'): UseStuden
     }, [fetchStudents]);
 
     const refreshStudents = useCallback(async () => {
-        await fetchStudents();
+        await fetchStudents(true);
     }, [fetchStudents]);
 
     useEffect(() => {
-        fetchStudents();
+        void Promise.resolve().then(() => fetchStudents());
     }, [fetchStudents]);
 
     return {

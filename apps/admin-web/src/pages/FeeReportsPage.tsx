@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { CachedImage } from '../components/common/CachedImage';
 import { fetchAllPaginated } from '../utils/supabasePagination';
 import {
     ChevronLeft,
@@ -1242,7 +1243,7 @@ export function FeeReportsPage() {
                                                         title="Click to view photo"
                                                     >
                                                         {s.photo_url ? (
-                                                            <img src={s.photo_url} alt={s.full_name} className="student-avatar-img" />
+                                                            <CachedImage src={s.photo_url} alt={s.full_name} className="student-avatar-img" />
                                                         ) : (
                                                             <div className="student-avatar-fallback">
                                                                 {s.full_name.charAt(0).toUpperCase()}

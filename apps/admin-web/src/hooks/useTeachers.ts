@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { getWebCache, invalidateWebCache, setWebCache } from '../utils/webDataCache';
 import type { TeacherListItem, FilterOptions } from '../types/list.types';
 
 interface UseTeachersReturn {
@@ -14,13 +15,26 @@ interface UseTeachersReturn {
 }
 
 export function useTeachers(): UseTeachersReturn {
-    const [teachers, setTeachers] = useState<TeacherListItem[]>([]);
-    const [allTeachers, setAllTeachers] = useState<TeacherListItem[]>([]);
+    const [teachers, setTeachers] = useState<TeacherListItem[]>(
+        () => getWebCache<TeacherListItem[]>('teachers_all', 3 * 60 * 1000) ?? [],
+    );
+    const [allTeachers, setAllTeachers] = useState<TeacherListItem[]>(
+        () => getWebCache<TeacherListItem[]>('teachers_all', 3 * 60 * 1000) ?? [],
+    );
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const fetchTeachers = useCallback(async () => {
+    const fetchTeachers = useCallback(async (forceRefresh = false) => {
         try {
+            if (!forceRefresh) {
+                const cached = getWebCache<TeacherListItem[]>('teachers_all', 3 * 60 * 1000);
+                if (cached) {
+                    setAllTeachers(cached);
+                    setTeachers(cached);
+                    setLoading(false);
+                    return;
+                }
+            }
             setLoading(true);
             setError(null);
 
@@ -37,8 +51,10 @@ export function useTeachers(): UseTeachersReturn {
             }
 
             console.log(`✅ Fetched ${data?.length || 0} teachers`);
-            setAllTeachers(data || []);
-            setTeachers(data || []);
+            const list = data || [];
+            setWebCache('teachers_all', list);
+            setAllTeachers(list);
+            setTeachers(list);
         } catch (err: any) {
             const errorMessage = err.message || 'Failed to fetch teachers';
             setError(errorMessage);
@@ -97,7 +113,8 @@ export function useTeachers(): UseTeachersReturn {
             if (deleteError) throw deleteError;
 
             console.log('✅ Teacher deleted successfully');
-            await fetchTeachers();
+            invalidateWebCache('teachers_all');
+            await fetchTeachers(true);
             return true;
         } catch (err: any) {
             console.error('❌ Error deleting teacher:', err);
@@ -107,11 +124,11 @@ export function useTeachers(): UseTeachersReturn {
     }, [fetchTeachers]);
 
     const refreshTeachers = useCallback(async () => {
-        await fetchTeachers();
+        await fetchTeachers(true);
     }, [fetchTeachers]);
 
     useEffect(() => {
-        fetchTeachers();
+        void Promise.resolve().then(() => fetchTeachers());
     }, [fetchTeachers]);
 
     return {

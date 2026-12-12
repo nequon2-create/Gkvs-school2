@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePhotoLightbox } from '../../../context/PhotoLightboxContext';
+import { CachedImage } from '../../common/CachedImage';
 import type { StudentListItem } from '../../../types/list.types';
 import './StudentCard.css';
 
@@ -64,7 +65,7 @@ export function StudentCard({ student, onView, onEdit, onDelete }: StudentCardPr
                     onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
                 >
                     {student.photo_url ? (
-                        <img src={student.photo_url} alt={student.full_name} />
+                        <CachedImage src={student.photo_url} alt={student.full_name} />
                     ) : (
                         <div className="student-avatar-placeholder">
                             {getInitials(student.full_name)}

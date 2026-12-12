@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { invalidateWebCache } from '../utils/webDataCache';
 import { BackButton } from '../components/common';
 import { TeacherProfileForm } from '../components/features/profiles/TeacherProfileForm';
 import type { TeacherFormData, Gender } from '../types/profile.types';
@@ -86,6 +87,7 @@ export function EditTeacherProfilePage() {
 
             if (updateError) throw updateError;
 
+            invalidateWebCache('teachers_all');
             navigate(`/teachers/${id}`, { replace: true });
 
         } catch (err: any) {

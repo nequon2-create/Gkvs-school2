@@ -18,6 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../config/supabase';
+import { CachedImage } from './CachedImage';
 import {
     buildKarnatakaMarksheets,
     compareKarnatakaExams,
@@ -419,7 +420,7 @@ export default function MarksCard({
                             <View style={styles.studentInfoBox}>
                                 <View style={styles.studentAvatar}>
                                     {student?.photo_url ? (
-                                        <Image source={{ uri: student.photo_url }} style={styles.avatarImage} />
+                                        <CachedImage source={{ uri: student.photo_url }} style={styles.avatarImage} />
                                     ) : (
                                         <Text style={styles.avatarText}>
                                             {student?.full_name?.charAt(0).toUpperCase() || 'S'}

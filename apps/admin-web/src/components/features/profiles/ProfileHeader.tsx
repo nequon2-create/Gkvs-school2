@@ -1,5 +1,6 @@
 // Instagram-style Profile Header Component
 import { useState, useRef } from 'react';
+import { CachedImage } from '../../common/CachedImage';
 import { calculateAge, getGenderIcon, formatDate, getInitials, getProfileColor } from '../../../utils/profileUtils';
 import type { StudentProfile, TeacherProfile } from '../../../types/profile.types';
 import './ProfileStyles.css';
@@ -54,7 +55,7 @@ export function ProfileHeader({ profile, type, onEdit, onPhotoUpload, isEditable
                     onClick={handlePhotoClick}
                 >
                     {profile.photo_url ? (
-                        <img src={profile.photo_url} alt={profile.full_name} className="profile-photo" />
+                        <CachedImage src={profile.photo_url} alt={profile.full_name} className="profile-photo" />
                     ) : (
                         <div className="profile-photo-placeholder" style={{ backgroundColor: profileColor }}>
                             <span className="profile-initials">{initials}</span>

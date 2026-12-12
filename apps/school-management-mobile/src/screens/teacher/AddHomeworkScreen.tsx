@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
+import { CachedImage } from '../../components/CachedImage';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, SchoolClass } from '../../types';
 import * as ImagePicker from 'expo-image-picker';
@@ -503,7 +504,7 @@ export default function AddHomeworkScreen({ route, navigation }: Props) {
                         {imageUri ? (
                             <Image source={{ uri: imageUri }} style={styles.previewImage} />
                         ) : existingAttachments[0] ? (
-                            <Image source={{ uri: existingAttachments[0] }} style={styles.previewImage} />
+                            <CachedImage source={{ uri: existingAttachments[0] }} style={styles.previewImage} />
                         ) : null}
                         <TouchableOpacity style={styles.removePhotoBtn} onPress={() => { setImageUri(null); setImageBase64(null); setExistingAttachments([]); }}>
                             <Ionicons name="close-circle" size={24} color="#E53E3E" />

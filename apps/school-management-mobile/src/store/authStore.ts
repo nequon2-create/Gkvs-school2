@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../config/supabase';
 import { secureStorage } from '../utils/secureStorage';
+import { clearAllUserDataCache, clearUserDataCache } from '../utils/localDataCache';
 import { LoggedInUser, MobileAuthSession } from '../types';
 
 const AUTH_STORAGE_KEY = 'school_app_user';
@@ -154,6 +155,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     },
 
     removeAccount: async (userId) => {
+        await clearUserDataCache(userId);
         const currentAccounts = get().accounts;
         const updatedAccounts = currentAccounts.filter((a) => a.id !== userId);
         await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
@@ -315,6 +317,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const currentUser = get().user;
         if (!currentUser) return;
 
+        await clearUserDataCache(currentUser.id);
         const currentAccounts = get().accounts;
         const updatedAccounts = currentAccounts.filter((a) => a.id !== currentUser.id);
 
@@ -334,6 +337,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     },
 
     logoutAll: async () => {
+        await clearAllUserDataCache();
         await secureStorage.removeItem(AUTH_STORAGE_KEY);
         await secureStorage.removeItem(ACCOUNTS_STORAGE_KEY);
         await AsyncStorage.removeItem(AUTH_STORAGE_KEY);

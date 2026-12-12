@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 import { ExamTimetable, ExamSchedule } from '../../types';
 import { AppleTouchable } from '../../components/AppleTouchable';
 
@@ -60,8 +61,18 @@ export default function ParentExamsScreen() {
     const [exams, setExams] = useState<TimetableWithSchedules[]>([]);
     const [selectedExam, setSelectedExam] = useState<TimetableWithSchedules | null>(null);
 
-    const fetchExams = useCallback(async () => {
+    const fetchExams = useCallback(async (forceRefresh = false) => {
         try {
+            const cached = await getCachedData<TimetableWithSchedules[]>(user?.id, 'exams');
+            if (cached?.data) {
+                setExams(cached.data);
+                setLoading(false);
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 10 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             let resolvedClassId = user?.class_id;
 
             if (!resolvedClassId && user?.id) {
@@ -105,6 +116,7 @@ export default function ParentExamsScreen() {
             }));
 
             setExams(sortedExams as TimetableWithSchedules[]);
+            await setCachedData(user?.id, 'exams', sortedExams);
         } catch (e) {
             console.error('Error fetching exams:', e);
         } finally {
@@ -128,7 +140,7 @@ export default function ParentExamsScreen() {
 
     const onRefresh = () => {
         setRefreshing(true);
-        void fetchExams();
+        void fetchExams(true);
     };
 
     if (loading) {

@@ -8,7 +8,6 @@ import {
     TextInput,
     ActivityIndicator,
     Alert,
-    Image,
     KeyboardAvoidingView,
     Platform,
     RefreshControl,
@@ -17,6 +16,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
+import { CachedImage } from '../../components/CachedImage';
 import { formatLocalDate } from '../../utils/dateUtils';
 import { compareKarnatakaExams, getKarnatakaGradeInfo, getKarnatakaPercentage, normalizeExamSlot } from '../../utils/karnatakaBoard';
 
@@ -864,7 +864,7 @@ export default function TeacherMarksScreen() {
                                         </View>
 
                                         {student.photo_url ? (
-                                            <Image source={{ uri: student.photo_url }} style={styles.avatar} />
+                                            <CachedImage source={{ uri: student.photo_url }} style={styles.avatar} />
                                         ) : (
                                             <View style={styles.avatarPlaceholder}>
                                                 <Text style={styles.avatarText}>

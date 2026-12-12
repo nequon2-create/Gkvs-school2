@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { supabase } from '../../config/supabase';
 import { useAuthStore } from '../../store/authStore';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 import { FeeReceipt } from '../../types';
 
 const ACADEMIC_HEADS: readonly {
@@ -125,13 +126,35 @@ export default function ReceiptsScreen() {
     const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
     const [viewingReceipt, setViewingReceipt] = useState<FeeReceipt | null>(null);
 
-    const fetchAllFeeData = useCallback(async () => {
+    const fetchAllFeeData = useCallback(async (forceRefresh = false) => {
         if (!studentId) {
             setLoading(false);
             setRefreshing(false);
             return;
         }
         try {
+            const cached = await getCachedData<{
+                currentYear: { id: string; year_name: string } | null;
+                studentDetails: StudentDetails | null;
+                academicFee: { total: number; paid: number; pending: number };
+                previousYearDue: number;
+                itemFees: ItemFeeSummary[];
+                receipts: FeeReceipt[];
+            }>(studentId, 'receipts_fees');
+            if (cached?.data) {
+                setCurrentYear(cached.data.currentYear);
+                if (cached.data.studentDetails) setStudentDetails(cached.data.studentDetails);
+                setAcademicFee(cached.data.academicFee);
+                setPreviousYearDue(cached.data.previousYearDue);
+                setItemFees(cached.data.itemFees);
+                setReceipts(cached.data.receipts);
+                setLoading(false);
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 3 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             const [yearRes, studentRes, feesRes, itemFeesRes, receiptsRes] = await Promise.all([
                 supabase
                     .from('academic_years')
@@ -229,6 +252,14 @@ export default function ReceiptsScreen() {
                 };
             });
             setItemFees(mappedItems);
+            await setCachedData(studentId, 'receipts_fees', {
+                currentYear: activeYear,
+                studentDetails: (studentRes.data as any) || null,
+                academicFee: { total: acadTotal, paid: acadPaid, pending: acadPending },
+                previousYearDue: pastDue,
+                itemFees: mappedItems,
+                receipts: allReceipts,
+            });
         } catch (error) {
             console.error('Error fetching student fees & receipts:', error);
         } finally {
@@ -252,7 +283,7 @@ export default function ReceiptsScreen() {
 
     const onRefresh = () => {
         setRefreshing(true);
-        fetchAllFeeData();
+        void fetchAllFeeData(true);
     };
 
     const academicReceipts = receipts.filter(

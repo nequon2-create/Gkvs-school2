@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { invalidateWebCache } from '../utils/webDataCache';
 import { BackButton } from '../components/common';
 import { StudentProfileForm } from '../components/features/profiles/StudentProfileForm';
 import { useProfileCreation } from '../hooks/useProfileCreation';
@@ -101,6 +102,7 @@ export function EditStudentProfilePage() {
 
             if (updateError) throw updateError;
 
+            invalidateWebCache('students_all');
             // Redirect back to profile replacing edit entry in history
             navigate(`/students/${id}`, { replace: true });
 

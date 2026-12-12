@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import { supabase } from '../../config/supabase';
+import { CachedImage } from '../../components/CachedImage';
 import { Teacher } from '../../types';
 import { LineChart } from 'react-native-chart-kit';
 import { LegalPrivacyModal } from '../../components/LegalPrivacyModal';
@@ -143,7 +144,7 @@ export default function TeacherProfileScreen() {
                     <LinearGradient colors={['#A855F7', '#EC4899']} style={styles.avatarBorder}>
                         <View style={styles.avatarInner}>
                             {teacher?.photo_url || user?.photo_url ? (
-                                <Image source={{ uri: teacher?.photo_url ?? user?.photo_url }} style={styles.avatarImage} />
+                                <CachedImage source={{ uri: teacher?.photo_url ?? user?.photo_url }} style={styles.avatarImage} />
                             ) : (
                                 <Text style={styles.avatarText}>{user?.full_name?.charAt(0).toUpperCase()}</Text>
                             )}

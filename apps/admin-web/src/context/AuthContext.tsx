@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { clearAllWebCache } from '../utils/webDataCache';
 import type { Session } from '@supabase/supabase-js';
 
 type UserRole = 'admin' | 'principal' | 'teacher' | 'parent' | 'student';
@@ -125,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     const signOut = async () => {
+        clearAllWebCache();
         await supabase.auth.signOut();
         setUser(null);
         setSession(null);

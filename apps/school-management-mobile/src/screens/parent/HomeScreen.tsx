@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity,
-    StatusBar, ActivityIndicator, Image, Modal, Dimensions, Platform, Linking, Alert
+    StatusBar, ActivityIndicator, Modal, Dimensions, Platform, Linking, Alert
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +13,8 @@ import { supabase } from '../../config/supabase';
 import { Event, StudentFee } from '../../types';
 import MarksCard, { MobileMarksViewMode } from '../../components/MarksCard';
 import AccountSwitcherModal from '../../components/AccountSwitcherModal';
+import { CachedImage, getCachedMediaUri } from '../../components/CachedImage';
+import { getCachedData, isCacheFresh, setCachedData } from '../../utils/localDataCache';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
     buildKarnatakaMarksheets,
@@ -179,9 +181,37 @@ export default function ParentHomeScreen() {
     const [alertDismissCountdown, setAlertDismissCountdown] = useState(5);
     const [showUPIInstructions, setShowUPIInstructions] = useState(false);
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (forceRefresh = false) => {
         try {
+            const cached = await getCachedData<{
+                teachers: TeacherPreview[];
+                homework: any[];
+                events: Event[];
+                studentPhoto: string | null;
+                attendancePercent: number;
+                academicStatusPercent: number;
+                myRatings: Record<string, number>;
+            }>(user?.id, 'parent_home');
+            if (cached?.data) {
+                setTeachers(cached.data.teachers);
+                setHomework(cached.data.homework);
+                setEvents(cached.data.events);
+                setStudentPhoto(cached.data.studentPhoto);
+                setAttendancePercent(cached.data.attendancePercent);
+                setAcademicStatusPercent(cached.data.academicStatusPercent);
+                setMyRatings(cached.data.myRatings);
+                setLoading(false);
+                if (!forceRefresh && isCacheFresh(cached.updatedAt, 3 * 60 * 1000)) {
+                    setRefreshing(false);
+                    return;
+                }
+            }
+
             let activeClassId = user?.class_id;
+            let latestPhoto: string | null = user?.photo_url || null;
+            let latestAttPercent = 100;
+            let latestAcademicStatus = 100;
+            let latestHomework: any[] = [];
 
             if (user?.id) {
                 // Verify student still exists and is active; hydrate missing class/year session fields
@@ -228,6 +258,7 @@ export default function ParentHomeScreen() {
                 }
                 
                 const activePhoto = resolvedStudentData?.photo_url || user?.photo_url || null;
+                latestPhoto = activePhoto;
                 setStudentPhoto(activePhoto);
 
                 // Fetch attendance metrics
@@ -243,6 +274,7 @@ export default function ParentHomeScreen() {
                     .eq('student_id', user.id);
 
                 const attPercent = totalCount ? Math.round((presentCount ?? 0) / totalCount * 100) : 95;
+                latestAttPercent = attPercent;
                 setAttendancePercent(attPercent);
 
                 // Fetch published student marks to calculate overall marks average
@@ -265,6 +297,7 @@ export default function ParentHomeScreen() {
 
                 // Combined Average of Attendance and Marks
                 const finalCombined = hasMarks ? Math.round((attPercent + marksAverage) / 2) : attPercent;
+                latestAcademicStatus = finalCombined;
                 setAcademicStatusPercent(finalCombined);
 
                 // Get current academic year ID and Name first
@@ -563,6 +596,7 @@ export default function ParentHomeScreen() {
                         ...hw,
                         teachers: teacherDirMap.get(hw.teacher_id) || null,
                     }));
+                latestHomework = filteredHw;
                 setHomework(filteredHw);
             }
 
@@ -591,6 +625,21 @@ export default function ParentHomeScreen() {
                     });
                 }
                 setMyRatings(ratingsMap);
+                await setCachedData(user.id, 'parent_home', {
+                    teachers: teacherDirList,
+                    homework: latestHomework,
+                    events: eventsData ?? [],
+                    studentPhoto: latestPhoto,
+                    attendancePercent: latestAttPercent,
+                    academicStatusPercent: latestAcademicStatus,
+                    myRatings: ratingsMap,
+                });
+                // Pre-cache teacher photos cleanly on phone disk
+                for (const t of teacherDirList) {
+                    if (t.photo_url) {
+                        void getCachedMediaUri(t.photo_url);
+                    }
+                }
             }
         } catch (e) {
             console.error('Fetch error:', e);
@@ -600,17 +649,10 @@ export default function ParentHomeScreen() {
         }
     }, [user, removeAccount, syncUserSession]);
 
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            void fetchData();
-        }, 0);
-        return () => clearTimeout(timer);
-    }, [fetchData]);
-
     useFocusEffect(
         useCallback(() => {
             if (user?.id) {
-                void fetchData();
+                void fetchData(false);
             }
         }, [user?.id, fetchData])
     );
@@ -636,7 +678,7 @@ export default function ParentHomeScreen() {
         setShowUPIInstructions(false);
     };
 
-    const onRefresh = () => { setRefreshing(true); void fetchData(); };
+    const onRefresh = () => { setRefreshing(true); void fetchData(true); };
 
     const handleRateTeacher = async (teacherId: string, ratingValue: number) => {
         if (!user?.id) return;
@@ -720,7 +762,7 @@ export default function ParentHomeScreen() {
                             <LinearGradient colors={['#A855F7', '#EC4899']} style={styles.avatarBorder}>
                                 <View style={styles.avatarInner}>
                                     {studentPhoto || user?.photo_url ? (
-                                        <Image source={{ uri: studentPhoto || user?.photo_url }} style={styles.avatarImage} />
+                                        <CachedImage source={{ uri: studentPhoto || user?.photo_url }} style={styles.avatarImage} />
                                     ) : (
                                         <Text style={styles.avatarText}>
                                             {user?.full_name?.charAt(0).toUpperCase() ?? 'S'}
@@ -897,7 +939,7 @@ export default function ParentHomeScreen() {
                             <View style={styles.listCardHeader}>
                                 <View style={styles.teacherAvatarHome}>
                                     {teacher.photo_url ? (
-                                        <Image source={{ uri: teacher.photo_url }} style={styles.avatarImage} />
+                                        <CachedImage source={{ uri: teacher.photo_url }} style={styles.avatarImage} />
                                     ) : (
                                         <Text style={styles.avatarText}>
                                             {teacher.full_name?.charAt(0).toUpperCase() ?? 'T'}
@@ -984,7 +1026,7 @@ export default function ParentHomeScreen() {
                                     <View style={styles.teacherDetailRow}>
                                         <View style={styles.teacherAvatarDetail}>
                                             {selectedHomework.teachers?.photo_url ? (
-                                                <Image source={{ uri: selectedHomework.teachers.photo_url }} style={styles.avatarImage} />
+                                                <CachedImage source={{ uri: selectedHomework.teachers.photo_url }} style={styles.avatarImage} />
                                             ) : (
                                                 <Text style={styles.avatarText}>
                                                     {selectedHomework.teachers?.full_name?.charAt(0).toUpperCase() || 'T'}
@@ -1008,7 +1050,7 @@ export default function ParentHomeScreen() {
                                             onPress={() => setFullScreenImage((selectedHomework as any).attachments[0])}
                                             style={styles.attachmentButton}
                                         >
-                                            <Image source={{ uri: (selectedHomework as any).attachments[0] }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
+                                            <CachedImage source={{ uri: (selectedHomework as any).attachments[0] }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
                                         </TouchableOpacity>
                                     </View>
                                 )}
