@@ -113,12 +113,6 @@ Deno.serve(async (req: Request) => {
             });
         }
 
-        // Keep auth password, email_confirm, and public.users role synchronized
-        await supabaseAdmin.auth.admin.updateUserById(authUserId, {
-            password: derivedSecret,
-            email_confirm: true,
-        });
-
         await supabaseAdmin
             .from('users')
             .upsert(
@@ -135,10 +129,27 @@ Deno.serve(async (req: Request) => {
             auth: { autoRefreshToken: false, persistSession: false },
         });
 
-        const { data: signInData, error: signInErr } = await supabaseClient.auth.signInWithPassword({
+        // Sign in directly FIRST so we preserve existing active sessions on other devices.
+        // Only run updateUserById (which revokes prior sessions in GoTrue) if sign-in fails
+        // (e.g. first-time migration or unconfirmed email).
+        let { data: signInData, error: signInErr } = await supabaseClient.auth.signInWithPassword({
             email: syntheticEmail,
             password: derivedSecret,
         });
+
+        if (signInErr || !signInData.session) {
+            await supabaseAdmin.auth.admin.updateUserById(authUserId, {
+                password: derivedSecret,
+                email_confirm: true,
+            });
+
+            const retryRes = await supabaseClient.auth.signInWithPassword({
+                email: syntheticEmail,
+                password: derivedSecret,
+            });
+            signInData = retryRes.data;
+            signInErr = retryRes.error;
+        }
 
         if (signInErr || !signInData.session) {
             return new Response(JSON.stringify({ error: signInErr?.message || 'Failed to issue session.' }), {

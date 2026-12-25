@@ -8,6 +8,59 @@ import { LoggedInUser, MobileAuthSession } from '../types';
 
 const AUTH_STORAGE_KEY = 'school_app_user';
 const ACCOUNTS_STORAGE_KEY = 'school_app_accounts';
+const PROFILE_USER_KEY = 'gkvs_profile_user_v2';
+const PROFILE_ACCOUNTS_KEY = 'gkvs_profile_accounts_v2';
+
+function safeParseJson<T>(raw: string | null, fallback: T): T {
+    if (!raw) return fallback;
+    try {
+        return JSON.parse(raw) as T;
+    } catch {
+        return fallback;
+    }
+}
+
+function stripSession(user: LoggedInUser): LoggedInUser {
+    const { session: _session, ...profileOnly } = user;
+    return profileOnly;
+}
+
+async function persistProfileBackup(user: LoggedInUser | null, accounts: LoggedInUser[]): Promise<void> {
+    try {
+        if (user) {
+            await AsyncStorage.setItem(PROFILE_USER_KEY, JSON.stringify(stripSession(user)));
+        } else {
+            await AsyncStorage.removeItem(PROFILE_USER_KEY);
+        }
+
+        if (accounts.length > 0) {
+            await AsyncStorage.setItem(
+                PROFILE_ACCOUNTS_KEY,
+                JSON.stringify(accounts.map(stripSession))
+            );
+        } else {
+            await AsyncStorage.removeItem(PROFILE_ACCOUNTS_KEY);
+        }
+    } catch {
+        // Non-fatal backup write failure
+    }
+}
+
+async function persistAuthState(user: LoggedInUser | null, accounts: LoggedInUser[]): Promise<void> {
+    await persistProfileBackup(user, accounts);
+
+    if (user) {
+        await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+    } else {
+        await secureStorage.removeItem(AUTH_STORAGE_KEY);
+    }
+
+    if (accounts.length > 0) {
+        await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
+    } else {
+        await secureStorage.removeItem(ACCOUNTS_STORAGE_KEY);
+    }
+}
 
 function expectedAuthEmail(user: LoggedInUser): string {
     const prefix = user.role === 'teacher' ? 'teacher' : 'student';
@@ -63,7 +116,7 @@ async function syncSupabaseSession(user: LoggedInUser | null): Promise<MobileAut
             }
         }
     } catch {
-        // Ignore network errors while hydrating offline session
+        // Ignore network/offline errors while keeping user logged in
     }
     return user?.session;
 }
@@ -92,9 +145,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     setUser: async (user) => {
         if (user) {
-            await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
-
-            // Manage accounts list
             const currentAccounts = get().accounts;
             const existingIndex = currentAccounts.findIndex((a) => a.id === user.id);
             let updatedAccounts: LoggedInUser[];
@@ -106,17 +156,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 updatedAccounts = [...currentAccounts, user];
             }
 
-            await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
+            await persistAuthState(user, updatedAccounts);
             const latestSession = await syncSupabaseSession(user);
             const finalUser = latestSession ? { ...user, session: latestSession } : user;
             const finalAccounts = updatedAccounts.map((a) => (a.id === finalUser.id ? finalUser : a));
             if (latestSession && latestSession.refresh_token !== user.session?.refresh_token) {
-                await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(finalUser));
-                await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(finalAccounts));
+                await persistAuthState(finalUser, finalAccounts);
             }
             set({ user: finalUser, accounts: finalAccounts });
         } else {
-            await secureStorage.removeItem(AUTH_STORAGE_KEY);
+            await persistAuthState(null, get().accounts);
             await syncSupabaseSession(null);
             set({ user: null });
         }
@@ -134,11 +183,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             updatedAccounts = [...currentAccounts, newUser];
         }
 
-        await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newUser));
-        await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
+        await persistAuthState(newUser, updatedAccounts);
         const latestSession = await syncSupabaseSession(newUser);
         const finalUser = latestSession ? { ...newUser, session: latestSession } : newUser;
         const finalAccounts = updatedAccounts.map((a) => (a.id === finalUser.id ? finalUser : a));
+        await persistAuthState(finalUser, finalAccounts);
         set({ user: finalUser, accounts: finalAccounts });
     },
 
@@ -148,8 +197,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             const latestSession = await syncSupabaseSession(targetAccount);
             const finalTarget = latestSession ? { ...targetAccount, session: latestSession } : targetAccount;
             const updatedAccounts = get().accounts.map((a) => (a.id === finalTarget.id ? finalTarget : a));
-            await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(finalTarget));
-            await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
+            await persistAuthState(finalTarget, updatedAccounts);
             set({ user: finalTarget, accounts: updatedAccounts });
         }
     },
@@ -158,20 +206,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         await clearUserDataCache(userId);
         const currentAccounts = get().accounts;
         const updatedAccounts = currentAccounts.filter((a) => a.id !== userId);
-        await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
 
         const currentUser = get().user;
         if (currentUser?.id === userId) {
             const nextUser = updatedAccounts.length > 0 ? updatedAccounts[0] : null;
-            if (nextUser) {
-                await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
-                await syncSupabaseSession(nextUser);
-            } else {
-                await secureStorage.removeItem(AUTH_STORAGE_KEY);
-                await syncSupabaseSession(null);
-            }
+            await persistAuthState(nextUser, updatedAccounts);
+            await syncSupabaseSession(nextUser);
             set({ user: nextUser, accounts: updatedAccounts });
         } else {
+            await persistAuthState(currentUser, updatedAccounts);
             set({ accounts: updatedAccounts });
         }
     },
@@ -194,11 +237,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (currentUser?.id === userId && currentUser.photo_url !== photoUrl) {
             modified = true;
             updatedUser = { ...currentUser, photo_url: photoUrl };
-            await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
         }
 
         if (modified) {
-            await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
+            await persistAuthState(updatedUser, updatedAccounts);
             set({ user: updatedUser, accounts: updatedAccounts });
         }
     },
@@ -217,8 +259,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             acc.id === currentUser.id ? { ...acc, ...updates } : acc
         );
 
-        await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
-        await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
+        await persistAuthState(updatedUser, updatedAccounts);
         set({ user: updatedUser, accounts: updatedAccounts });
     },
 
@@ -266,50 +307,73 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
 
         try {
-            let storedUser = await secureStorage.getItem(AUTH_STORAGE_KEY);
-            let storedAccounts = await secureStorage.getItem(ACCOUNTS_STORAGE_KEY);
+            const [storedUserRaw, storedAccountsRaw, profileUserRaw, profileAccountsRaw] = await Promise.all([
+                secureStorage.getItem(AUTH_STORAGE_KEY).catch(() => null),
+                secureStorage.getItem(ACCOUNTS_STORAGE_KEY).catch(() => null),
+                AsyncStorage.getItem(PROFILE_USER_KEY).catch(() => null),
+                AsyncStorage.getItem(PROFILE_ACCOUNTS_KEY).catch(() => null),
+            ]);
 
-            // One-time cleanup/migration of legacy plaintext AsyncStorage keys
-            if (!storedUser) {
-                const legacyUser = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
-                const legacyAccounts = await AsyncStorage.getItem(ACCOUNTS_STORAGE_KEY);
-                if (legacyUser) {
-                    const parsedLegacy: LoggedInUser = JSON.parse(legacyUser);
-                    // Only carry forward if it already has a session token; otherwise require clean re-login under hardened RLS
-                    if (parsedLegacy?.session?.access_token) {
-                        storedUser = legacyUser;
-                        storedAccounts = legacyAccounts;
-                        await secureStorage.setItem(AUTH_STORAGE_KEY, legacyUser);
-                        if (legacyAccounts) {
-                            await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, legacyAccounts);
-                        }
+            let userObj = safeParseJson<LoggedInUser | null>(storedUserRaw, null);
+            let accountsArr = safeParseJson<LoggedInUser[]>(storedAccountsRaw, []);
+
+            // Legacy migration from older AsyncStorage keys if secureStorage was empty
+            if (!userObj) {
+                const legacyUserRaw = await AsyncStorage.getItem(AUTH_STORAGE_KEY).catch(() => null);
+                const legacyAccountsRaw = await AsyncStorage.getItem(ACCOUNTS_STORAGE_KEY).catch(() => null);
+                const parsedLegacy = safeParseJson<LoggedInUser | null>(legacyUserRaw, null);
+                if (parsedLegacy?.id) {
+                    userObj = parsedLegacy;
+                    const parsedLegacyAccounts = safeParseJson<LoggedInUser[]>(legacyAccountsRaw, []);
+                    if (parsedLegacyAccounts.length > 0 && accountsArr.length === 0) {
+                        accountsArr = parsedLegacyAccounts;
                     }
-                    await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
-                    await AsyncStorage.removeItem(ACCOUNTS_STORAGE_KEY);
+                    await persistAuthState(userObj, accountsArr);
                 }
+                await AsyncStorage.removeItem(AUTH_STORAGE_KEY).catch(() => undefined);
+                await AsyncStorage.removeItem(ACCOUNTS_STORAGE_KEY).catch(() => undefined);
             }
 
-            let userObj: LoggedInUser | null = storedUser ? JSON.parse(storedUser) : null;
-            let accountsArr: LoggedInUser[] = storedAccounts ? JSON.parse(storedAccounts) : [];
+            // Resilient fallback to non-secret AsyncStorage profile backup so Android Keystore
+            // hiccups or partial chunk issues never kick the user out to LoginScreen.
+            const backupProfileUser = safeParseJson<LoggedInUser | null>(profileUserRaw, null);
+            const backupProfileAccounts = safeParseJson<LoggedInUser[]>(profileAccountsRaw, []);
+
+            if (!userObj && backupProfileUser?.id) {
+                userObj = backupProfileUser;
+            }
+            if (accountsArr.length === 0 && backupProfileAccounts.length > 0) {
+                accountsArr = backupProfileAccounts;
+            }
 
             if (userObj && !accountsArr.some((a) => a.id === userObj!.id)) {
                 accountsArr = [userObj, ...accountsArr];
-                await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accountsArr));
             }
 
             if (userObj) {
+                // Ensure backup mirrors exist even for existing users upgrading from v6 -> v7
+                await persistProfileBackup(userObj, accountsArr);
+
                 const syncedSession = await syncSupabaseSession(userObj);
                 if (syncedSession && syncedSession.refresh_token !== userObj.session?.refresh_token) {
                     userObj = { ...userObj, session: syncedSession };
                     accountsArr = accountsArr.map((a) => (a.id === userObj!.id ? userObj! : a));
-                    await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(userObj));
-                    await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accountsArr));
+                    await persistAuthState(userObj, accountsArr);
                 }
             }
 
             set({ user: userObj, accounts: accountsArr, isLoading: false });
         } catch {
-            set({ user: null, accounts: [], isLoading: false });
+            // Even on unexpected storage failure, attempt final profile recovery from AsyncStorage
+            try {
+                const profileUserRaw = await AsyncStorage.getItem(PROFILE_USER_KEY);
+                const profileAccountsRaw = await AsyncStorage.getItem(PROFILE_ACCOUNTS_KEY);
+                const recoveredUser = safeParseJson<LoggedInUser | null>(profileUserRaw, null);
+                const recoveredAccounts = safeParseJson<LoggedInUser[]>(profileAccountsRaw, []);
+                set({ user: recoveredUser, accounts: recoveredAccounts, isLoading: false });
+            } catch {
+                set({ user: null, accounts: [], isLoading: false });
+            }
         }
     },
 
@@ -321,16 +385,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const currentAccounts = get().accounts;
         const updatedAccounts = currentAccounts.filter((a) => a.id !== currentUser.id);
 
-        await secureStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updatedAccounts));
-
         if (updatedAccounts.length > 0) {
             const nextUser = updatedAccounts[0];
-            await secureStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
+            await persistAuthState(nextUser, updatedAccounts);
             await syncSupabaseSession(nextUser);
             set({ user: nextUser, accounts: updatedAccounts });
         } else {
-            await secureStorage.removeItem(AUTH_STORAGE_KEY);
-            await secureStorage.removeItem(ACCOUNTS_STORAGE_KEY);
+            await persistAuthState(null, []);
             await syncSupabaseSession(null);
             set({ user: null, accounts: [] });
         }
@@ -338,10 +399,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     logoutAll: async () => {
         await clearAllUserDataCache();
-        await secureStorage.removeItem(AUTH_STORAGE_KEY);
-        await secureStorage.removeItem(ACCOUNTS_STORAGE_KEY);
-        await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
-        await AsyncStorage.removeItem(ACCOUNTS_STORAGE_KEY);
+        await persistAuthState(null, []);
+        await AsyncStorage.removeItem(AUTH_STORAGE_KEY).catch(() => undefined);
+        await AsyncStorage.removeItem(ACCOUNTS_STORAGE_KEY).catch(() => undefined);
         await syncSupabaseSession(null);
         set({ user: null, accounts: [] });
     },
